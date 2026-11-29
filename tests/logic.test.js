@@ -331,3 +331,61 @@ test('normalize keeps a clean face scan and wellness log', () => {
   assert.deepEqual(n.wellness.days['2026-11-28'], { water: 20, sleep: 7.5, workout: 0, steps: ['am-spf'], awarded: ['water'] });
   assert.equal(n.wellness.start, '2026-11-28');
 });
+
+/* ---------- face mesh from the scan ---------- */
+
+import * as S from '../js/scan.js';
+
+const mirror = (pts) => pts.map(([x, y]) => [-x, y]);
+function canonSample(change = (k, p) => p) {
+  const C = S.CANON_SHAPE;
+  const lipsIn = new Array(20);
+  [0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10].forEach((j, i) => (lipsIn[j] = C.line[i]));
+  C.line.forEach((p, i) => (lipsIn[i] = p));
+  const raw = { oval: C.oval, eye: C.eye, eyeL: mirror(C.eye), brow: C.brow, browL: mirror(C.brow), lips: C.lips, lipsIn, nose: C.nose };
+  const out = { iris: [[0.2, 0], [0.2, 0]], open: 0.26 };
+  for (const [k, pts] of Object.entries(raw)) out[k] = pts.map((p) => change(k, p));
+  return out;
+}
+
+test('an average face scans as the average face', () => {
+  const mesh = S.buildMesh(Array.from({ length: 12 }, () => canonSample()));
+  for (const k of ['oval', 'eye', 'brow', 'lips', 'nose']) {
+    mesh[k].forEach((p, i) => {
+      assert.ok(Math.abs(p[0] - S.CANON_SHAPE[k][i][0]) < 0.002 && Math.abs(p[1] - S.CANON_SHAPE[k][i][1]) < 0.002, `${k}[${i}]`);
+    });
+  }
+  const r = S.meshRatios(mesh);
+  for (const k of Object.keys(S.CANON)) assert.ok(Math.abs(r[k] - S.CANON[k]) < (k === 'tilt' ? 0.01 : 0.004), k); // 3-decimal storage moves tilt a little
+});
+
+test('a wider jaw scans wider still (gentle caricature), and blinks are left out', () => {
+  const wide = (k, [x, y]) => (k === 'oval' && y > 0.3 ? [x * 1.1, y] : [x, y]);
+  const samples = Array.from({ length: 12 }, () => canonSample(wide));
+  // two blinking frames with squashed eyes must not change the eye shape
+  for (let i = 0; i < 2; i += 1) samples.push({ ...canonSample(wide), eye: S.CANON_SHAPE.eye.map(([x, y]) => [x, y * 0.2]), open: 0.05 });
+  const mesh = S.buildMesh(samples);
+  const r = S.meshRatios(mesh);
+  assert.ok(r.jaw > S.CANON.jaw * 1.1, `jaw ${r.jaw}`);
+  assert.ok(Math.abs(r.eyeOpen - S.CANON.eyeOpen) < 0.01, `eyeOpen ${r.eyeOpen}`);
+  const face = L.faceFromScan({ ...S.toParams(r, 1), mesh }, '2026-11-29');
+  assert.equal(face.mesh.oval.length, 36);
+  assert.equal(L.faceParams({ face }).mesh, face.mesh);
+});
+
+test('a broken or tampered face mesh is dropped, the rest of the scan kept', () => {
+  const mesh = S.buildMesh([canonSample(), canonSample()]);
+  const ok = L.normalize({ v: 2, hero: { name: 'A', face: { length: 1.2, mesh } } }, '2026-11-29');
+  assert.ok(ok.hero.face.mesh);
+  const bad = structuredClone(mesh);
+  bad.oval = bad.oval.slice(1);
+  const s1 = L.normalize({ v: 2, hero: { name: 'A', face: { length: 1.2, mesh: bad } } }, '2026-11-29');
+  assert.equal(s1.hero.face.mesh, undefined);
+  assert.equal(s1.hero.face.length, 1.2);
+  const upside = structuredClone(mesh);
+  upside.oval = upside.oval.map(([x, y]) => [x, -y]);
+  assert.equal(L.normalize({ v: 2, hero: { name: 'A', face: { length: 1.2, mesh: upside } } }, '2026-11-29').hero.face.mesh, undefined);
+  const str = structuredClone(mesh);
+  str.eye[3] = ['1', '2'];
+  assert.equal(L.normalize({ v: 2, hero: { name: 'A', face: { length: 1.2, mesh: str } } }, '2026-11-29').hero.face.mesh, undefined);
+});

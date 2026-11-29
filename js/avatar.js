@@ -186,11 +186,62 @@ function geometry(fp, c) {
   g.lipH = fp.lips * W;
   g.browGap = fp.brow * W;
   g.tilt = fp.tilt;
+  g.eyeCY = EY;
+  if (fp.mesh) meshGeometry(g, fp.mesh, c);
   g.neckHalf = 0.28 * W + fit * 0.035 * W;
-  g.shoulderY = g.chinY + 0.15 * L;
+  g.shoulderY = g.chinY + 0.15 * g.L;
   g.shoulderHalf = 0.96 * W + fit * 0.12 * W;
   return g;
 }
+
+/**
+ * A scanned face: the real outline of the head, eyes, brows, lips and nose (in face widths, origin between the eyes).
+ * Habits still reshape the lower face on top of it: body fat widens and softens it, fitness slims and defines it.
+ */
+function meshGeometry(g, m, c) {
+  const fit = c.fitness;
+  // the scan itself is the starting point (fitness about 0.3): fitter slims and sharpens the jaw, less fit softens it
+  const soft = 0.3 - fit;
+  const oval = m.oval.map(([x, y]) => {
+    const wt = Math.min(1, Math.max(0, (y - 0.12) / 0.4));
+    return [CX + x * (1 + wt * soft * 0.09) * W, EY + (y + wt * wt * Math.max(0, soft) * 0.04) * W];
+  });
+  g.mesh = m;
+  g.y10 = oval[0][1];
+  g.chinY = oval[18][1];
+  g.L = g.chinY - g.y10;
+  const L = g.L;
+  g.skullTop = g.y10 - 0.3 * L;
+  g.hairline = g.y10 - 0.05 * L;
+  g.templeY = EY - 0.17 * L;
+  g.cheekY = EY + 0.11 * L;
+  g.cheekHalf = oval[8][0] - CX;
+  g.jawY = oval[12][1];
+  g.jawHalf = oval[12][0] - CX;
+  g.chinHalf = oval[16][0] - CX;
+  g.lowHalf = oval[10][0] - CX;
+  // the jaw corner (397) and chin corners (400, 378) sharpen as fitness builds
+  const tension = (i) => (i === 12 ? 1.15 - fit * 0.8 : i === 15 || i === 16 ? 1.1 - fit * 0.5 : 1);
+  const side = [[CX + (oval[5][0] - CX) * 0.9, g.skullTop + 0.06 * L], ...oval.slice(5, 18).map((p, j) => [p[0], p[1], tension(j + 5)])];
+  g.head = smooth([[CX, g.skullTop], ...side, [CX, g.chinY], ...mirror(side).reverse()]);
+  const low = side.slice(6);
+  g.jawLine = smooth([...low, [CX, g.chinY], ...mirror(low).reverse()], false);
+  const e = m.eye;
+  g.eyeW = Math.abs(e[0][0] - e[8][0]) * W;
+  g.eyeDX = (-(e[0][0] + e[8][0]) / 2) * W;
+  g.eyeH = (e[12][1] - e[4][1]) * W;
+  g.eyeCY = EY + ((e[0][1] + e[8][1]) / 2) * W;
+  g.tilt = (e[8][1] - e[0][1]) / Math.abs(e[0][0] - e[8][0]);
+  g.noseW = 2 * Math.abs(m.nose[11][0]) * W;
+  g.noseY = EY + m.nose[7][1] * W;
+  g.mouthY = EY + m.line[5][1] * W;
+  g.mouthW = Math.abs(m.lips[10][0] - m.lips[0][0]) * W;
+  g.lipH = (m.lips[15][1] - m.lips[5][1]) * W;
+  g.browGap = (e[4][1] - m.brow[2][1]) * W - g.eyeH * 0.5;
+}
+
+/** A scanned point for one side of the face: s = -1 is the left of the picture, +1 the right (mirrored). */
+const meshPt = (p, s) => [CX - s * p[0] * W, EY + p[1] * W];
 
 /* ---------- palette ---------- */
 
@@ -242,26 +293,61 @@ function eyePath(cx, s, g) {
   return { d: `M${f(ix)} ${f(iy)}${up}${lo}Z`, upper: `M${f(ix)} ${f(iy)}${up}`, lower: `M${f(ox)} ${f(oy)}${lo}`, ix, iy, ox, oy };
 }
 
-function eye(id, k, s, g, P) {
-  const cx = CX + s * g.eyeDX;
-  const e = eyePath(cx, s, g);
+/** Everything about one eye's shape: from the scan when there is one, otherwise from the face-shape settings. */
+function eyeGeom(s, g) {
   const w = g.eyeW;
   const h = g.eyeH;
-  const r = w * 0.215;
+  if (g.mesh) {
+    const pts = g.mesh.eye.map((p) => meshPt(p, s));
+    const outer = pts[0];
+    const inner = pts[8];
+    const corner = (p, i) => (i === 0 ? [...p, 0.55] : i === 8 ? [...p, 0.4] : p);
+    const upperPts = pts.slice(0, 9).reverse(); // inner corner -> outer corner along the upper lid
+    const cx = (outer[0] + inner[0]) / 2;
+    const cy = (outer[1] + inner[1]) / 2;
+    return {
+      d: smooth(pts.map(corner)),
+      upper: smooth(upperPts, false),
+      lower: smooth([outer, ...pts.slice(9).reverse(), inner], false),
+      ix: inner[0], iy: inner[1], ox: outer[0], oy: outer[1], cx, cy, w, h,
+      top: Math.min(...upperPts.map((p) => p[1])),
+      r: w * g.mesh.iris.r * 1.06,
+      icy: cy + g.mesh.iris.dy * w,
+      lidAt: (t) => {
+        const u = t * 8;
+        const i = Math.min(7, Math.floor(u));
+        const a = upperPts[i];
+        const b = upperPts[i + 1];
+        return [a[0] + (b[0] - a[0]) * (u - i), a[1] + (b[1] - a[1]) * (u - i)];
+      },
+    };
+  }
+  const cx = CX + s * g.eyeDX;
+  const e = eyePath(cx, s, g);
+  return {
+    ...e, cx, cy: EY, w, h,
+    top: EY - h * 0.62,
+    r: w * 0.215,
+    icy: EY + h * 0.04,
+    lidAt: (t) => [e.ix + (e.ox - e.ix) * t, EY - h * (0.5 - Math.abs(t - 0.45) * 0.55) - g.tilt * w * t],
+  };
+}
+
+function eye(id, k, s, g, P) {
+  const e = eyeGeom(s, g);
+  const { cx, w, h, r, icy } = e;
   const clip = `${id}eye${k}`;
-  const topY = EY - h * 0.62;
+  const topY = e.top;
   const droop = 0.06 + P.tired * 0.24;
-  const icy = EY + h * 0.04;
   const lashes = [0.5, 0.64, 0.78, 0.9]
     .map((t) => {
-      const x = e.ix + (e.ox - e.ix) * t;
-      const y = EY - h * (0.5 - Math.abs(t - 0.45) * 0.55) - g.tilt * w * t;
-      return `M${f(x)} ${f(y)} q${f(s * 0.9)} -1 ${f(s * 1.6)} ${f(-1.4 - t * 0.6)}`;
+      const [x, y] = e.lidAt(t);
+      return `M${f(x)} ${f(y + 0.3)} q${f(s * 0.9)} -1 ${f(s * 1.6)} ${f(-1.4 - t * 0.6)}`;
     })
     .join(' ');
   const veins =
     P.tired > 0.3
-      ? `<path d="M${f(e.ix + s * w * 0.06)} ${f(EY + 0.4)} l${f(s * w * 0.14)} -0.7 l${f(s)} 0.5 M${f(e.ox - s * w * 0.05)} ${f(EY)} l${f(-s * w * 0.12)} 0.6" stroke="#c9414a" stroke-width=".3" fill="none" opacity="${o((P.tired - 0.3) * 0.9)}"/>`
+      ? `<path d="M${f(e.ix + s * w * 0.06)} ${f(e.cy + 0.4)} l${f(s * w * 0.14)} -0.7 l${f(s)} 0.5 M${f(e.ox - s * w * 0.05)} ${f(e.cy)} l${f(-s * w * 0.12)} 0.6" stroke="#c9414a" stroke-width=".3" fill="none" opacity="${o((P.tired - 0.3) * 0.9)}"/>`
       : '';
   return `<g class="av-eye av-eye--${k}">
     <clipPath id="${clip}"><path d="${e.d}"/></clipPath>
@@ -281,21 +367,44 @@ function eye(id, k, s, g, P) {
     <path d="${e.upper}" fill="none" stroke="${P.lash}" stroke-width="1.15" stroke-linecap="round"/>
     <path d="M${f(e.ox - s * w * 0.32)} ${f(e.oy - h * 0.45)} Q${f(e.ox - s * w * 0.06)} ${f(e.oy - h * 0.22)} ${f(e.ox + s * w * 0.07)} ${f(e.oy - h * 0.16)}" fill="none" stroke="${P.lash}" stroke-width="1.5" stroke-linecap="round"/>
     <path d="${lashes}" fill="none" stroke="${P.lash}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
-    <path d="M${f(e.ix + s * w * 0.12)} ${f(EY - h * 0.72)} Q${f(cx)} ${f(EY - h * 1.32)} ${f(e.ox - s * w * 0.04)} ${f(e.oy - h * 0.62)}" fill="none" stroke="${P.shadow}" stroke-width=".8" opacity=".5"/>
+    <path d="M${f(e.ix + s * w * 0.12)} ${f(topY - h * 0.22)} Q${f(cx)} ${f(topY - h * 0.78)} ${f(e.ox - s * w * 0.04)} ${f(e.oy - h * 0.62)}" fill="none" stroke="${P.shadow}" stroke-width=".8" opacity=".5"/>
     <path d="${e.lower}" fill="none" stroke="${P.shadow}" stroke-width=".7" opacity=".4"/>
   </g>`;
 }
 
 function underEye(s, g, P, id) {
-  const cx = CX + s * g.eyeDX;
-  const e = eyePath(cx, s, g);
-  const h = g.eyeH;
+  const e = eyeGeom(s, g);
+  const { cx, cy, h } = e;
   const t = P.tired;
-  return `<path d="M${f(e.ix)} ${f(e.iy + 1.2)} Q${f(cx)} ${f(EY + h * 1.55)} ${f(e.ox)} ${f(e.oy + h * 0.55)}" stroke="${P.circle}" stroke-width="${f(2.6 + t * 1.6)}" fill="none" stroke-linecap="round" opacity="${o(t * 0.65)}" filter="url(#${id}b2)"/>
-    <path d="M${f(e.ix + s * g.eyeW * 0.12)} ${f(EY + h * 1.05)} Q${f(cx)} ${f(EY + h * 1.55)} ${f(e.ox - s * g.eyeW * 0.12)} ${f(EY + h * 0.85)}" stroke="${P.deep}" stroke-width=".7" fill="none" opacity="${o(t * 0.5)}"/>`;
+  return `<path d="M${f(e.ix)} ${f(e.iy + 1.2)} Q${f(cx)} ${f(cy + h * 1.55)} ${f(e.ox)} ${f(e.oy + h * 0.55)}" stroke="${P.circle}" stroke-width="${f(2.6 + t * 1.6)}" fill="none" stroke-linecap="round" opacity="${o(t * 0.65)}" filter="url(#${id}b2)"/>
+    <path d="M${f(e.ix + s * g.eyeW * 0.12)} ${f(cy + h * 1.05)} Q${f(cx)} ${f(cy + h * 1.55)} ${f(e.ox - s * g.eyeW * 0.12)} ${f(cy + h * 0.85)}" stroke="${P.deep}" stroke-width=".7" fill="none" opacity="${o(t * 0.5)}"/>`;
+}
+
+function meshBrow(s, g, P) {
+  const pts = g.mesh.brow.map((p) => meshPt(p, s));
+  // upper edge outer->inner (0-4), lower edge inner->outer (5-9); thin it a little towards its middle line
+  const mid = (i) => [(pts[i][0] + pts[9 - i][0]) / 2, (pts[i][1] + pts[9 - i][1]) / 2];
+  const thin = pts.map((p, i) => {
+    const m = mid(i < 5 ? i : 9 - i);
+    const k = i === 0 || i === 9 ? 0.4 : 0.6;
+    return [m[0] + (p[0] - m[0]) * k, m[1] + (p[1] - m[1]) * k, i === 0 || i === 9 ? 0.25 : i === 4 || i === 5 ? 0.5 : 1];
+  });
+  const line = [0, 1, 2, 3, 4].map(mid);
+  const strands = Array.from({ length: 9 }, (_, i) => {
+    const u = (1 - i / 8) * 4;
+    const j = Math.min(3, Math.floor(u));
+    const a = line[j];
+    const b = line[j + 1];
+    const x = a[0] + (b[0] - a[0]) * (u - j);
+    const y = a[1] + (b[1] - a[1]) * (u - j);
+    const t = i / 8;
+    return `M${f(x)} ${f(y + 1)} l${f(s * (1.6 + t))} ${f(-1.5 + t * 1.2)}`;
+  }).join(' ');
+  return `<g class="av-brow"><path d="${smooth(thin)}" fill="${P.brow}" opacity=".92"/><path d="${strands}" stroke="${shade(P.brow, 0.25)}" stroke-width=".4" opacity=".45" fill="none"/></g>`;
 }
 
 function brow(s, g, P) {
+  if (g.mesh) return meshBrow(s, g, P);
   const cx = CX + s * g.eyeDX;
   const w = g.eyeW;
   const base = EY - g.eyeH * 0.55 - g.browGap;
@@ -354,7 +463,18 @@ function mouth(g, P, id) {
   const midLine = `Q${f(Rx(mw * 0.22))} ${f(y + lh * 0.07)} ${f(CX)} ${f(y + lh * 0.03)} Q${f(Lx(mw * 0.22))} ${f(y + lh * 0.07)} ${f(Lx(mw / 2))} ${f(y)}`;
   const upper = `M${f(Lx(mw / 2))} ${f(y)} C${f(Lx(mw * 0.3))} ${f(y - lh * 0.2)} ${f(Lx(mw * 0.2))} ${f(y - lh * 0.47)} ${f(Lx(mw * 0.1))} ${f(y - lh * 0.46)} Q${f(Lx(mw * 0.04))} ${f(y - lh * 0.46)} ${f(CX)} ${f(y - lh * 0.34)} Q${f(Rx(mw * 0.04))} ${f(y - lh * 0.46)} ${f(Rx(mw * 0.1))} ${f(y - lh * 0.46)} C${f(Rx(mw * 0.2))} ${f(y - lh * 0.47)} ${f(Rx(mw * 0.3))} ${f(y - lh * 0.2)} ${f(Rx(mw / 2))} ${f(y)} ${midLine}Z`;
   const lower = `M${f(Lx(mw / 2))} ${f(y)} Q${f(Lx(mw * 0.22))} ${f(y + lh * 0.07)} ${f(CX)} ${f(y + lh * 0.03)} Q${f(Rx(mw * 0.22))} ${f(y + lh * 0.07)} ${f(Rx(mw / 2))} ${f(y)} C${f(Rx(mw * 0.34))} ${f(y + lh * 0.46)} ${f(Rx(mw * 0.15))} ${f(y + lh * 0.62)} ${f(CX)} ${f(y + lh * 0.62)} C${f(Lx(mw * 0.15))} ${f(y + lh * 0.62)} ${f(Lx(mw * 0.34))} ${f(y + lh * 0.46)} ${f(Lx(mw / 2))} ${f(y)}Z`;
-  const line = `M${f(Rx(mw / 2))} ${f(y)} ${midLine}`;
+  let line = `M${f(Rx(mw / 2))} ${f(y)} ${midLine}`;
+  let lipsUpper = upper;
+  let lipsLower = lower;
+  if (g.mesh) {
+    // the real lip outline: outer edge plus the closed-mouth line between the lips
+    const out = g.mesh.lips.map((p) => meshPt(p, -1));
+    const seam = g.mesh.line.map((p) => meshPt(p, -1));
+    const c = (p, i) => (i === 0 || i === 10 ? [...p, 0.3] : i === 5 ? [...p, 0.55] : p);
+    lipsUpper = smooth([...out.slice(0, 11).map(c), ...seam.slice().reverse()]);
+    lipsLower = smooth([[...out[10], 0.3], ...out.slice(11), [...out[0], 0.3], ...seam]);
+    line = smooth(seam, false);
+  }
   const cracks = [-0.2, -0.07, 0.06, 0.18].map((t) => `M${f(CX + mw * t)} ${f(y + lh * 0.2)} l0.3 ${f(lh * 0.24)}`).join(' ');
 
   // smile: the corners lift and widen, the teeth show, the cheeks rise
@@ -370,9 +490,9 @@ function mouth(g, P, id) {
     <ellipse cx="${f(CX)}" cy="${f(y + lh * 0.82)}" rx="${f(mw * 0.24)}" ry="1.8" fill="${P.deep}" opacity=".3" filter="url(#${id}b1)"/>
     <path d="M${f(CX - mw * 0.08)} ${f(g.noseY + 0.02 * g.L)} L${f(CX - mw * 0.1)} ${f(y - lh * 0.46)} M${f(CX + mw * 0.08)} ${f(g.noseY + 0.02 * g.L)} L${f(CX + mw * 0.1)} ${f(y - lh * 0.46)}" stroke="${P.shadow}" stroke-width=".9" opacity=".22" filter="url(#${id}b1)"/>
     <g class="av-mouth-n">
-      <path class="av-lip-low" d="${lower}" fill="${P.lipL}"/>
+      <path class="av-lip-low" d="${lipsLower}" fill="${P.lipL}"/>
       <g class="av-mouth-o"><ellipse cx="${f(CX)}" cy="${f(y + lh * 0.16)}" rx="${f(mw * 0.3)}" ry="${f(lh * 0.34)}" fill="#3a1216"/><path d="M${f(CX - mw * 0.22)} ${f(y - lh * 0.03)} Q${f(CX)} ${f(y + lh * 0.1)} ${f(CX + mw * 0.22)} ${f(y - lh * 0.03)}" stroke="#f1ebe3" stroke-width="1.6" fill="none"/></g>
-      <path d="${upper}" fill="${P.lipU}"/>
+      <path d="${lipsUpper}" fill="${P.lipU}"/>
       <path d="${line}" stroke="${P.lipLine}" stroke-width=".9" fill="none" stroke-linecap="round"/>
       <ellipse cx="${f(CX - 1)}" cy="${f(y + lh * 0.3)}" rx="${f(mw * 0.15)}" ry="${f(lh * 0.09)}" fill="#fff" opacity="${o(0.08 + P.gloss * 0.3)}" filter="url(#${id}b1)"/>
       <path d="${cracks}" stroke="${P.lipLine}" stroke-width=".35" opacity="${o((1 - P.gloss) * 0.5 - 0.05)}"/>
@@ -750,7 +870,7 @@ export function avatarSVG(hero, { label = '', cond = null, still = false } = {})
           <g class="av-face">
             <path d="M${f(CX - g.cheekHalf + 1)} ${f(g.cheekY + 0.05 * L)} Q${f(CX - 0.3 * W)} ${f(g.cheekY + 0.12 * L)} ${f(CX - 0.19 * W)} ${f(g.mouthY - 0.05 * L)} M${f(CX + g.cheekHalf - 1)} ${f(g.cheekY + 0.05 * L)} Q${f(CX + 0.3 * W)} ${f(g.cheekY + 0.12 * L)} ${f(CX + 0.19 * W)} ${f(g.mouthY - 0.05 * L)}" stroke="${P.deep}" stroke-width="${f(4 + fit * 2)}" fill="none" opacity="${o(0.05 + fit * 0.32)}" filter="url(#${id}b3)"/>
             ${twin(0.3 * W, EY + 0.3 * L, 0.11 * W, 0.07 * L, 'light', fat * 0.2, 'b3', fat * 0.12)}
-            ${twin(g.eyeDX, EY - g.eyeH * 0.3, g.eyeW * 0.8, g.eyeH * 1.4, 'shadow', 0.22, 'b2', 0.28)}
+            ${twin(g.eyeDX, g.eyeCY - g.eyeH * 0.3, g.eyeW * 0.8, g.eyeH * 1.4, 'shadow', 0.22, 'b2', 0.28)}
             ${underEye(-1, g, P, id)}${underEye(1, g, P, id)}
             ${twin(0.3 * W, g.cheekY - 0.01 * L, 0.11 * W, 0.034 * L, 'light', 0.1 + P.glow * 0.34 + fit * 0.06, 'b2', 0.05 + P.glow * 0.2)}
             <ellipse cx="${f(CX - 0.04 * W)}" cy="${f(g.y10 + 0.04 * L)}" rx="${f((0.17 * W) * 1.5)}" ry="${f((0.055 * L) * 1.5)}" fill="url(#${id}g-light)" opacity="${o(0.1 + P.glow * 0.32)}"/>

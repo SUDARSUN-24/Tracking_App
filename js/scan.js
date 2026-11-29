@@ -24,6 +24,8 @@ export function loadModel() {
       runningMode: 'VIDEO',
       numFaces: 1,
       outputFaceBlendshapes: true,
+      minFaceDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6,
     });
     return model;
   })().catch((e) => {
@@ -70,13 +72,13 @@ export function measure(lm, w, h) {
   };
 }
 
-/** Scan ratios -> portrait parameters (an average face gives the defaults). */
-export function toParams(ratios) {
+/** Scan ratios -> portrait parameters (an average face gives the defaults). Use gain 1 for ratios from an already exaggerated mesh. */
+export function toParams(ratios, gain = GAIN) {
   const out = {};
   for (const [k, [lo, hi, def]] of Object.entries(FACE_KEYS)) {
     const v = ratios[k];
     if (!Number.isFinite(v)) continue;
-    out[k] = k === 'tilt' ? def + (v - CANON.tilt) * GAIN : def * (1 + GAIN * (v / CANON[k] - 1));
+    out[k] = k === 'tilt' ? def + (v - CANON.tilt) * gain : def * (1 + gain * (v / CANON[k] - 1));
     out[k] = clamp(out[k], lo, hi);
   }
   return out;
@@ -87,6 +89,138 @@ export function median(values) {
   if (!a.length) return NaN;
   const m = a.length >> 1;
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+/* ---------- face shape: the real outlines, straightened in 3D ---------- */
+
+// MediaPipe Face Mesh landmark numbers for each outline. "eye" and "brow" are the subject's right side (left in the picture).
+export const SHAPE_IDX = {
+  oval: [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
+  eye: [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7],
+  eyeL: [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249],
+  brow: [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
+  browL: [300, 293, 334, 296, 336, 285, 295, 282, 283, 276],
+  lips: [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146],
+  lipsIn: [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95],
+  nose: [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 129, 358, 49, 279, 64, 294, 48, 278],
+};
+
+/** The same outlines on MediaPipe's average face: x and y in face widths from the point between the eyes, y down. */
+export const CANON_SHAPE = {"oval":[[0,-0.3678],[0.1234,-0.3661],[0.2299,-0.3511],[0.3349,-0.3171],[0.4097,-0.2604],[0.4624,-0.1833],[0.4929,-0.0967],[0.5051,0.0169],[0.5,0.1273],[0.492,0.2397],[0.4743,0.3598],[0.4384,0.4836],[0.3876,0.5772],[0.3318,0.6395],[0.2655,0.6927],[0.2095,0.7279],[0.1506,0.7567],[0.0843,0.7777],[0,0.7847],[-0.0843,0.7777],[-0.1506,0.7567],[-0.2095,0.7279],[-0.2655,0.6927],[-0.3318,0.6395],[-0.3876,0.5772],[-0.4384,0.4836],[-0.4743,0.3598],[-0.492,0.2397],[-0.5,0.1273],[-0.5051,0.0169],[-0.4929,-0.0967],[-0.4624,-0.1833],[-0.4097,-0.2604],[-0.3349,-0.3171],[-0.2299,-0.3511],[-0.1234,-0.3661]],"eye":[[-0.29,-0.0026],[-0.2775,-0.0096],[-0.2622,-0.0152],[-0.2394,-0.0198],[-0.2073,-0.0221],[-0.1777,-0.022],[-0.1493,-0.0171],[-0.1304,-0.0078],[-0.1211,0.0026],[-0.1304,0.0084],[-0.1493,0.0147],[-0.1777,0.0201],[-0.2073,0.0216],[-0.2394,0.0173],[-0.2622,0.0092],[-0.2775,0.0031]],"brow":[[-0.3732,-0.1063],[-0.3253,-0.1421],[-0.2601,-0.1621],[-0.1801,-0.1616],[-0.091,-0.1557],[-0.0797,-0.099],[-0.1725,-0.124],[-0.2437,-0.1229],[-0.2994,-0.1094],[-0.3427,-0.082]],"lips":[[-0.1602,0.4545],[-0.1491,0.4355],[-0.1249,0.4193],[-0.0934,0.3996],[-0.0464,0.3884],[0,0.3935],[0.0464,0.3884],[0.0934,0.3996],[0.1249,0.4193],[0.1491,0.4355],[0.1602,0.4545],[0.1433,0.4712],[0.1199,0.4862],[0.0864,0.5044],[0.0456,0.5165],[0,0.5212],[-0.0456,0.5165],[-0.0864,0.5044],[-0.1199,0.4862],[-0.1433,0.4712]],"nose":[[0,-0.0422],[0,0.0099],[0,0.0585],[0,0.1021],[0,0.1474],[0,0.2014],[0,0.2447],[0,0.3075],[-0.0917,0.2831],[0.0917,0.2831],[-0.1165,0.235],[0.1165,0.235],[-0.1077,0.2111],[0.1077,0.2111],[-0.1039,0.2533],[0.1039,0.2533],[-0.1049,0.2327],[0.1049,0.2327]],"line":[[-0.1405,0.4502],[-0.1198,0.4484],[-0.098,0.4472],[-0.0693,0.4468],[-0.0364,0.4488],[0,0.4497],[0.0364,0.4488],[0.0693,0.4468],[0.098,0.4472],[0.1198,0.4484],[0.1405,0.4502]]};
+
+// like a caricaturist, push what makes a face different from the average a little further. The outline gets more,
+// because the landmark model itself pulls jaws and chins towards the average shape.
+const SHAPE_GAIN = { oval: 1.5, eye: 1.35, brow: 1.3, lips: 1.3, line: 1.3, nose: 1.3 };
+
+// pairs of mirrored landmarks; their directions give the head's left-right axis
+const AXIS_PAIRS = [[33, 263], [133, 362], [234, 454], [61, 291], [172, 397], [127, 356], [93, 323], [58, 288], [132, 361], [70, 300], [105, 334], [129, 358]];
+const v3 = {
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  unit: (a) => v3.mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1)),
+};
+
+/**
+ * A function giving any landmark as if the head faced the camera squarely: the head's own axes come from
+ * mirrored landmark pairs (left-right) and the forehead-to-chin line (up-down), using the landmarks' depth too.
+ * Units are face widths (cheek to cheek), with the origin between the eyes.
+ */
+export function frontal(lm, w, h) {
+  const P = (i) => [lm[i].x * w, lm[i].y * h, (lm[i].z || 0) * w];
+  let X = [0, 0, 0];
+  for (const [r, l] of AXIS_PAIRS) X = v3.add(X, v3.sub(P(l), P(r)));
+  X = v3.unit(X);
+  let Y = v3.add(v3.sub(P(152), P(10)), v3.sub(P(17), P(6)));
+  Y = v3.unit(v3.sub(Y, v3.mul(X, v3.dot(Y, X))));
+  const c = v3.mul([33, 133, 263, 362].reduce((a, i) => v3.add(a, P(i)), [0, 0, 0]), 0.25);
+  const width = v3.dot(v3.sub(P(454), P(234)), X) || 1;
+  return (i) => {
+    const d = v3.sub(P(i), c);
+    return [v3.dot(d, X) / width, v3.dot(d, Y) / width];
+  };
+}
+
+/** One frame's outlines (frontal), with the iris size and how open the eyes are. */
+export function shapeSample(lm, w, h) {
+  const F = frontal(lm, w, h);
+  const out = {};
+  for (const [k, ids] of Object.entries(SHAPE_IDX)) out[k] = ids.map(F);
+  const eyeBox = (o, i) => {
+    const a = F(o);
+    const b = F(i);
+    return { cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w: Math.abs(a[0] - b[0]) || 1e-3 };
+  };
+  const boxes = [eyeBox(33, 133), eyeBox(263, 362)];
+  out.iris = [];
+  if (lm.length >= 478) {
+    for (const [c, a, b] of [[468, 469, 471], [473, 474, 476]]) {
+      const C = F(c);
+      const r = Math.hypot(F(a)[0] - F(b)[0], F(a)[1] - F(b)[1]) / 2;
+      // the eye this iris sits in is the closest one
+      const box = boxes.reduce((best, bx) => (Math.abs(bx.cx - C[0]) < Math.abs(best.cx - C[0]) ? bx : best));
+      out.iris.push([r / box.w, (C[1] - box.cy) / box.w]);
+    }
+  }
+  const open = (u, d, o, i) => (F(d)[1] - F(u)[1]) / (Math.abs(F(o)[0] - F(i)[0]) || 1e-3);
+  out.open = (open(159, 145, 33, 133) + open(386, 374, 263, 362)) / 2;
+  return out;
+}
+
+const mirrorX = ([x, y]) => [-x, y];
+const avg2 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const LINE_BOTTOM = [0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10]; // inner lower lip, matched to the inner upper lip
+
+/** Many frames of outlines -> one clean, symmetric face mesh (what hero.face.mesh stores). */
+export function buildMesh(samples) {
+  // leave out frames where the eyes were less open than usual: blinks and squints change the eye shape
+  const opens = samples.map((s) => s.open).sort((a, b) => a - b);
+  const typical = opens[Math.floor(opens.length * 0.75)] || 0;
+  const kept = samples.filter((s) => s.open >= typical * 0.82);
+  const use = kept.length >= 8 ? kept : samples;
+  const med = (key) => use[0][key].map((_, i) => [median(use.map((s) => s[key][i][0])), median(use.map((s) => s[key][i][1]))]);
+  const m = {};
+  for (const k of Object.keys(SHAPE_IDX)) m[k] = med(k);
+  const inner = m.lipsIn.slice(0, 11).map((p, i) => avg2(p, m.lipsIn[LINE_BOTTOM[i]]));
+  const sym = {
+    oval: m.oval.map((p, i) => avg2(p, mirrorX(m.oval[(36 - i) % 36]))),
+    eye: m.eye.map((p, i) => avg2(p, mirrorX(m.eyeL[i]))),
+    brow: m.brow.map((p, i) => avg2(p, mirrorX(m.browL[i]))),
+    lips: m.lips.map((p, i) => avg2(p, mirrorX(m.lips[(30 - i) % 20]))),
+    line: inner.map((p, i) => avg2(p, mirrorX(inner[10 - i]))),
+    nose: m.nose.map((p, i) => (i < 8 ? [0, p[1]] : avg2(p, mirrorX(m.nose[i % 2 ? i - 1 : i + 1])))),
+  };
+  const mesh = {};
+  for (const [k, pts] of Object.entries(sym)) {
+    mesh[k] = pts.map((p, i) => {
+      const c = CANON_SHAPE[k][i];
+      return [r3(c[0] + SHAPE_GAIN[k] * (p[0] - c[0])), r3(c[1] + SHAPE_GAIN[k] * (p[1] - c[1]))];
+    });
+  }
+  const irisR = median(use.flatMap((s) => s.iris.map((x) => x[0])));
+  const irisDy = median(use.flatMap((s) => s.iris.map((x) => x[1])));
+  mesh.iris = { r: r3(Number.isFinite(irisR) ? clamp(irisR, 0.14, 0.28) : 0.2), dy: r3(Number.isFinite(irisDy) ? clamp(irisDy, -0.12, 0.12) : 0) };
+  return mesh;
+}
+
+/** The headline proportions of a mesh, in the same units as CANON (for the face-shape name and the editor). */
+export function meshRatios(m) {
+  const eyeW = Math.abs(m.eye[0][0] - m.eye[8][0]);
+  return {
+    length: m.oval[18][1] - m.oval[0][1],
+    jaw: 2 * Math.abs(m.oval[12][0]),
+    chin: 2 * Math.abs(m.oval[16][0]),
+    eyeSize: eyeW,
+    eyeOpen: (m.eye[12][1] - m.eye[4][1]) / eyeW,
+    eyeGap: 2 * Math.abs(m.eye[8][0]),
+    nose: 2 * Math.abs(m.nose[11][0]),
+    mouth: Math.abs(m.lips[10][0] - m.lips[0][0]),
+    lips: m.lips[15][1] - m.lips[5][1],
+    brow: m.eye[4][1] - m.brow[2][1],
+    tilt: (m.eye[8][1] - m.eye[0][1]) / eyeW,
+  };
 }
 
 /* ---------- colours ---------- */

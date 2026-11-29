@@ -9,7 +9,7 @@ Free, no account, no tracking, and it works offline once loaded. Your progress s
 ## What it does
 
 - **Create a hero.** Pick a name, a class, face shape, skin, hair, facial hair, eye colour and outfit. The portrait is drawn in SVG with soft shading; it blinks, glances around, smiles and cheers when you finish a quest.
-- **Scan your face.** The camera measures your face shape (length, jaw, chin, eyes, nose, mouth, brows) and samples your skin, hair and eye colour, then the hero copies your blinks, smiles, gaze and head turns live. It runs entirely in the browser with Google's MediaPipe Face Landmarker; the camera picture is never uploaded or saved, only a few numbers and three colours are kept.
+- **Scan your face.** The camera traces the real outline of your face, jaw and chin, your eye shape and iris, brows, lips and nose (straightened in 3D, so a tilted head still measures right, and averaged over about 50 frames, leaving out blinks), and samples your skin, hair and eye colour, then the hero copies your blinks, smiles, gaze and head turns live. It runs entirely in the browser with Google's MediaPipe Face Landmarker; the camera picture is never uploaded or saved, only a few numbers and three colours are kept.
 - **Body care.** Log water (8 glasses), last night's sleep (7 h or more), workout minutes (30) and a morning and evening skincare routine. Each goal pays XP and gold once a day and keeps your streak alive.
 - **A coach.** Tips change with the time of day and what you've logged: sunscreen in the morning, a glass of water every two hours, winding down at night. It stays honest: a sharper jawline comes from losing overall body fat and good posture, not from face exercises.
 - **Glow-up.** Your habits show on the portrait. Workout days over four weeks sharpen the jaw and cheekbones, skincare evens the skin and adds a glow, sleep fades dark circles and tired eyes, water freshens skin and lips. Stop a habit and its effect fades again. Compare day 1 with today, and drag a slider to preview 60 days of steady habits.
@@ -35,7 +35,7 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 
 ## Quality
 
-- **24 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, the shop, body-care rewards, how habits build and fade on the portrait, face shapes and scans, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
+- **27 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, the shop, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
 - **38 browser checks** run with Playwright. They cover:
   - creating a hero, completing quests, undo and levelling up;
   - the shop and the new-day reset;
@@ -71,7 +71,7 @@ index.html             page, icons and dialogs
 css/styles.css         theme, layout and animations
 js/logic.js            game rules (no DOM, unit-tested)
 js/avatar.js           SVG portrait drawing (face shape, shading, habits)
-js/scan.js             face scan: landmarks to measurements, colours, live expressions
+js/scan.js             face scan: 3D-straightened outlines, colours, live expressions
 js/fx.js               particles, floating text, flying coins, sound
 js/app.js              rendering and interaction
 sw.js                  offline cache

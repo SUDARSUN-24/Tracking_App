@@ -1,7 +1,7 @@
 import * as L from './logic.js';
 import { avatarSVG } from './avatar.js';
 import { fx, sound, calm } from './fx.js';
-import { loadModel, measure, toParams, median, sampleColors, createExpression, applyExpression } from './scan.js';
+import { loadModel, measure, toParams, median, sampleColors, createExpression, applyExpression, shapeSample, buildMesh, meshRatios } from './scan.js';
 
 const KEY = 'levelup-daily-v2';
 const OLD_KEY = 'levelup-daily';
@@ -1468,7 +1468,7 @@ $('#routine').addEventListener('change', (e) => {
 
 /* ---------- face scan dialog ---------- */
 
-const SCAN_FRAMES = 36;
+const SCAN_FRAMES = 48;
 const scanUI = { stream: null, raf: 0, collecting: false, samples: [], colors: [], expr: null, result: null, onUse: null, base: null, svg: null, lastT: -1 };
 
 function scanStatus(text, kind = '') {
@@ -1493,7 +1493,7 @@ function openScan(onUse) {
   $('#scanAgain').hidden = true;
   $('#scanBar').style.width = '0%';
   $('#scanCam').classList.remove('is-live', 'is-scanning', 'is-done');
-  $('#scanHint').textContent = 'Look straight at the camera in good light. Take off glasses if you can.';
+  $('#scanHint').textContent = 'Face the camera in even light, with a relaxed face and lips together. Push hair off your forehead and take off glasses if you can.';
   scanStatus('');
   renderScanAvatar(scanUI.base);
   openDialog($('#scanDialog'));
@@ -1620,14 +1620,14 @@ function collectFrame(lm, w, hh, v, e) {
   let msg = '';
   if (p.size < 0.16) msg = 'Come a little closer.';
   else if (p.size > 0.75) msg = 'Move back a little.';
-  else if (Math.abs(p.yaw) > 0.06) msg = 'Turn to face the camera straight on.';
-  else if (Math.abs(p.roll) > 7) msg = 'Keep your head level.';
-  else if (e.smile > 0.45 || e.jaw > 0.35) msg = 'Relax your face for a moment.';
+  else if (Math.abs(p.yaw) > 0.09) msg = 'Turn to face the camera straight on.';
+  else if (Math.abs(p.roll) > 12) msg = 'Keep your head level.';
+  else if (e.smile > 0.5 || e.jaw > 0.4) msg = 'Relax your face: lips together, no smile, for a moment.';
   if (msg) {
     scanStatus(msg);
     return;
   }
-  scanUI.samples.push(m.ratios);
+  scanUI.samples.push(shapeSample(lm, w, hh));
   if (scanUI.samples.length % 6 === 1) {
     try {
       scanUI.colors.push(sampleColors(v, lm));
@@ -1650,9 +1650,8 @@ function finishScan() {
   scanUI.collecting = false;
   $('#scanCam').classList.remove('is-scanning');
   $('#scanCam').classList.add('is-done');
-  const ratios = {};
-  for (const k of Object.keys(scanUI.samples[0])) ratios[k] = median(scanUI.samples.map((x) => x[k]));
-  const face = L.faceFromScan(toParams(ratios), L.dayKey());
+  const mesh = buildMesh(scanUI.samples);
+  const face = L.faceFromScan({ ...toParams(meshRatios(mesh), 1), mesh }, L.dayKey());
   const look = { face, faceShape: L.classifyFace(L.faceParams({ face })) };
   const pick = (key) => {
     const list = scanUI.colors.map((x) => x[key]).filter(Boolean);

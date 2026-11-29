@@ -69,6 +69,7 @@ export function faceParams(hero) {
   for (const [k, [, , d]] of Object.entries(FACE_KEYS)) out[k] = d;
   if (!hero.face) Object.assign(out, FACE_PRESETS[hero.faceShape] || {});
   if (hero.face) for (const k of Object.keys(FACE_KEYS)) if (Number.isFinite(hero.face[k])) out[k] = hero.face[k];
+  if (hero.face?.mesh) out.mesh = hero.face.mesh;
   return out;
 }
 
@@ -520,6 +521,30 @@ export function equip(s, kind, id) {
 
 /* ---------- face scan values ---------- */
 
+/** Point counts of each outline in a scanned face mesh (see SHAPE_IDX in scan.js). */
+export const MESH_SIZES = { oval: 36, eye: 16, brow: 10, lips: 20, line: 11, nose: 18 };
+
+/** A scanned face mesh, checked point by point; null if anything is missing or not face-like. */
+function cleanMesh(m) {
+  if (!m || typeof m !== 'object') return null;
+  const out = {};
+  for (const [k, n] of Object.entries(MESH_SIZES)) {
+    const a = m[k];
+    if (!Array.isArray(a) || a.length !== n) return null;
+    out[k] = [];
+    for (const pt of a) {
+      if (!Array.isArray(pt) || pt.length !== 2 || !pt.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+      out[k].push(pt.map((v) => clamp(Math.round(v * 1000) / 1000, -1.5, 1.5)));
+    }
+  }
+  // the chin is below the eyes, the cheeks are about one face width apart, the eyes sit either side of the middle
+  if (out.oval[18][1] < 0.5 || out.oval[0][1] > -0.15 || Math.abs(out.oval[8][0] - out.oval[28][0]) < 0.7 || out.eye[0][0] > -0.1) return null;
+  const r = Number(m.iris?.r);
+  const dy = Number(m.iris?.dy);
+  out.iris = { r: Number.isFinite(r) ? clamp(r, 0.14, 0.28) : 0.2, dy: Number.isFinite(dy) ? clamp(dy, -0.12, 0.12) : 0 };
+  return out;
+}
+
 function cleanFace(f) {
   if (!f || typeof f !== 'object') return null;
   const out = {};
@@ -528,6 +553,8 @@ function cleanFace(f) {
     if (f[k] != null && Number.isFinite(v)) out[k] = clamp(v, lo, hi);
   }
   if (!Object.keys(out).length) return null;
+  const mesh = cleanMesh(f.mesh);
+  if (mesh) out.mesh = mesh;
   if (typeof f.scannedAt === 'string' && DAY.test(f.scannedAt)) out.scannedAt = f.scannedAt;
   return out;
 }
