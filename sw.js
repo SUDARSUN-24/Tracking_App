@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install. Pages and files come from the network first (so an update shows
 // straight away) and from the cache when offline. Fonts come from the cache first.
-const CACHE = 'levelup-daily-v4.1.0';
+const CACHE = 'levelup-daily-v4.2.0';
 const SHELL = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const SHELL = [
   'js/scan.js',
   'js/photo.js',
   'js/glow-worker.js',
+  'js/games.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

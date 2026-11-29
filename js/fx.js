@@ -251,6 +251,24 @@ function tone(freq, at, dur, { type = 'sine', vol = 0.1, slideTo = null } = {}) 
   osc.stop(t + dur + 0.05);
 }
 
+/** A clean held note (for the hearing game and breathing cues): soft attack, steady, soft release. */
+export function note(freq, dur, { vol = 0.14 } = {}) {
+  const c = ac();
+  if (!c) return;
+  const t = c.currentTime + 0.02;
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.04);
+  gain.gain.setValueAtTime(vol, t + dur - 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(c.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.05);
+}
+
 const SOUNDS = {
   complete() {
     tone(660, 0, 0.14, { type: 'triangle', vol: 0.12 });

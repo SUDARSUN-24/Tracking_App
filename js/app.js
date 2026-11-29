@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { avatarSVG } from './avatar.js';
-import { fx, sound, calm } from './fx.js';
+import { fx, sound, calm, note } from './fx.js';
+import { GAME_INFO, gameInfo, startGame } from './games.js';
 import { loadModel, measure, toParams, median, sampleColors, shapeSample, buildMesh, meshRatios } from './scan.js';
 import { loadPhoto, savePhoto, deletePhoto, renderPhoto, capturePhoto, sharpness } from './photo.js';
 
@@ -42,6 +43,7 @@ const ACH_ICON = {
   perfect: 'i-star', hard5: 'i-bolt', lvl5: 'i-shield', lvl10: 'i-shield',
   balanced: 'i-penta', early: 'i-sun', owl: 'i-moon', shopper: 'i-bag', goal1: 'i-target', journal7: 'i-journal',
   hydrated: 'i-drop', rested: 'i-moon', glow: 'i-sparkle', chiselled: 'i-workout',
+  focus1: 'i-focus', sharp7: 'i-eye', unhooked: 'i-bolt',
 };
 const SKINS = ['#ffe3cf', '#f3cfb3', '#e5b48f', '#c99470', '#a8714d', '#865637', '#5e3a25'];
 const HAIR_COLORS = ['#141011', '#2b2236', '#4a3022', '#7a5232', '#b98446', '#e0b25a', '#d9dce8', '#a8432f'];
@@ -179,7 +181,7 @@ function cheer() {
 const pendingToasts = [];
 
 function toast(opts) {
-  if ($('#levelDialog')?.open) {
+  if ($('#levelDialog')?.open || $('#gameDialog')?.open) {
     pendingToasts.push(opts);
     return () => {};
   }
@@ -601,6 +603,7 @@ function renderAll() {
   renderBody();
   renderGoals();
   renderJournal(true);
+  renderFocus();
   renderHome();
 }
 
@@ -2255,7 +2258,7 @@ $('#journalForm').addEventListener('submit', (e) => {
 
 /* navigation */
 
-const TABS = ['home', 'tasks', 'goals', 'journal', 'you'];
+const TABS = ['home', 'tasks', 'focus', 'goals', 'journal', 'you'];
 const TAB_ALIAS = { today: 'home', hero: 'you', glow: 'you', progress: 'you', quests: 'tasks' };
 
 function moveDockGlow() {
@@ -2269,8 +2272,8 @@ function moveDockGlow() {
 /** Cards rise in one after another when a screen opens. */
 function stagger(view) {
   if (!view || calm()) return;
-  const items = $$(':scope > *, :scope > .home-grid > *, :scope > .journal-grid > *, :scope > .progress-grid > *, :scope > .glow > *, :scope > .goal-list > *', view).filter(
-    (el) => !el.classList.contains('home-grid') && !el.classList.contains('journal-grid') && !el.classList.contains('progress-grid') && !el.classList.contains('glow') && !el.classList.contains('goal-list'),
+  const items = $$(':scope > *, :scope > .games > *, :scope > .home-grid > *, :scope > .journal-grid > *, :scope > .progress-grid > *, :scope > .glow > *, :scope > .goal-list > *', view).filter(
+    (el) => !el.classList.contains('games') && !el.classList.contains('home-grid') && !el.classList.contains('journal-grid') && !el.classList.contains('progress-grid') && !el.classList.contains('glow') && !el.classList.contains('goal-list'),
   );
   items.slice(0, 18).forEach((el, i) => {
     el.style.setProperty('--i', String(i));
@@ -2294,6 +2297,7 @@ function setTab(tab) {
   if (tab === 'you') renderGlow();
   if (tab === 'journal') renderJournal();
   if (tab === 'goals') renderGoals();
+  if (tab === 'focus') renderFocus();
   if (tab === 'home') renderHome();
   stagger($(`#${tab}`));
 }
@@ -2313,6 +2317,249 @@ $('#statusSeg').addEventListener('click', (e) => {
   renderQuests();
 });
 
+/* ---------- focus: brain games and scroll breaks ---------- */
+
+const URGE_POOL = ['breathe', 'breathe', 'reflex', 'ink', 'spot'];
+const game = { id: null, stop: null, urge: false };
+
+/** The last ten scores as a tiny line; up is always better. */
+function sparkline(id) {
+  const list = (state.focus.scores[id] || []).slice(-10).map((x) => x[1]);
+  if (list.length < 2) return null;
+  const lo = Math.min(...list);
+  const span = Math.max(...list) - lo || 1;
+  const low = L.GAMES[id].better === 'low';
+  const pts = list.map((v, i) => {
+    const y = low ? 1 - (v - lo) / span : (v - lo) / span;
+    return `${((i / (list.length - 1)) * 100).toFixed(1)},${(25 - y * 21).toFixed(1)}`;
+  });
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'spark');
+  svg.setAttribute('viewBox', '0 0 100 28');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS(SVG_NS, 'polyline');
+  line.setAttribute('points', pts.join(' '));
+  svg.append(line);
+  return svg;
+}
+
+function bestText(id) {
+  const best = state.focus.best[id];
+  if (id === 'breathe') {
+    const last = state.focus.scores.breathe?.at(-1)?.[0];
+    return last ? `Last: ${last === state.day ? 'today' : fmtDay(last)}` : 'Not tried yet';
+  }
+  return best == null ? 'Not played yet' : `Best: ${gameInfo(id).fmt(best)}`;
+}
+
+function renderFocus() {
+  const daily = L.dailyGames(state.day);
+  const fd = L.focusDay(state);
+  const n = daily.filter((g) => fd.played.includes(g)).length;
+  $('#brainState').textContent = fd.done ? 'Done today' : `${n} / ${daily.length}`;
+  $('#brainState').classList.toggle('is-done', !!fd.done);
+  $('#brainSub').textContent = fd.done
+    ? `Brain workout done: +${L.BRAIN_XP} XP and ${L.BRAIN_MIND} Mind points. Keep playing to beat your bests.`
+    : `Play all three today for +${L.BRAIN_XP} XP and ${L.BRAIN_MIND} Mind points. Each game's first play of the day pays +${L.GAME_XP} XP.`;
+  $('#brainList').replaceChildren(
+    ...daily.map((id, i) => {
+      const g = gameInfo(id);
+      const done = fd.played.includes(id);
+      return h(
+        'li',
+        {},
+        h(
+          'button',
+          { class: `brain__item${done ? ' is-done' : ''}`, type: 'button', 'data-game': id, style: `--c:${g.color}`},
+          h('span', { class: 'brain__num', text: done ? null : String(i + 1) }, done ? icon('i-check') : null),
+          h('span', { class: 'brain__icon' }, icon(g.icon)),
+          h('span', { class: 'brain__text' }, h('b', { text: g.name }), h('small', { text: g.sense })),
+          h('span', { class: 'brain__go', text: done ? 'Again' : 'Play' }),
+        ),
+      );
+    }),
+  );
+  $('#gameGrid').replaceChildren(
+    ...GAME_INFO.map((g) =>
+      h(
+        'li',
+        {},
+        h(
+          'button',
+          { class: 'game-card', type: 'button', 'data-game': g.id, style: `--c:${g.color}`},
+          h(
+            'span',
+            { class: 'game-card__top' },
+            h('span', { class: 'game-card__icon' }, icon(g.icon)),
+            h('span', { class: 'game-card__sense', text: g.sense }),
+            daily.includes(g.id) ? h('span', { class: `game-card__today${fd.played.includes(g.id) ? ' is-done' : ''}`, text: fd.played.includes(g.id) ? 'Played' : 'Today' }) : null,
+          ),
+          h('span', { class: 'game-card__name', text: g.name }),
+          h('span', { class: 'game-card__blurb', text: g.blurb }),
+          h('span', { class: 'game-card__foot' }, h('span', { class: 'game-card__best', text: bestText(g.id) }), sparkline(g.id)),
+        ),
+      ),
+    ),
+  );
+  $('#urgeCount').textContent = state.counters.urges ? `Swapped today: ${fd.urges} · all time: ${state.counters.urges}` : 'No urges swapped yet. The next one is yours.';
+
+  $('#sharpenSub').textContent = fd.done ? `Brain workout done. +${L.BRAIN_XP} XP earned today.` : `Today's brain workout: ${n} of ${daily.length} played. Finish all three for +${L.BRAIN_XP} XP.`;
+  $('#sharpenGames').replaceChildren(
+    ...daily.map((id) => {
+      const g = gameInfo(id);
+      const done = fd.played.includes(id);
+      return h(
+        'li',
+        {},
+        h(
+          'button',
+          { class: `sharpen__chip${done ? ' is-done' : ''}`, type: 'button', 'data-game': id, style: `--c:${g.color}`},
+          h('span', { class: 'sharpen__ic' }, icon(done ? 'i-check' : g.icon)),
+          h('span', { class: 'sharpen__txt' }, h('b', { text: g.name }), h('small', { text: done ? `${g.sense} · played` : g.sense })),
+        ),
+      );
+    }),
+  );
+}
+
+function openGame(id, { urge = false } = {}) {
+  const g = gameInfo(id);
+  if (!g) return;
+  game.stop?.();
+  game.stop = null;
+  game.id = id;
+  game.urge = urge;
+  const d = $('#gameDialog');
+  d.style.setProperty('--c', g.color);
+  $('#gameIcon').replaceChildren(icon(g.icon));
+  $('#gameSense').textContent = urge ? 'Scroll swap' : g.sense;
+  $('#gameTitle').textContent = g.name;
+  $('#gameHow').textContent = urge ? `Good catch. Give this one minute, then see if you still want to scroll. ${g.how}` : g.how;
+  $('#gameBest').textContent = bestText(id);
+  $('#gameHud').textContent = '';
+  $('#gameIntro').hidden = false;
+  $('#gameStage').hidden = true;
+  $('#gameResult').hidden = true;
+  openDialog(d);
+  $('#gameStart').focus();
+}
+
+function beginGame() {
+  const id = game.id;
+  $('#gameIntro').hidden = true;
+  $('#gameResult').hidden = true;
+  const stage = $('#gameStage');
+  stage.hidden = false;
+  let last = '';
+  game.stop = startGame(id, stage, {
+    hud: (t) => {
+      if (t !== last) $('#gameHud').textContent = last = t;
+    },
+    done: (score, summary) => finishGame(id, score, summary),
+    tone: (f, dur, o = {}) => {
+      if (o.soft && !sound.enabled) return;
+      try {
+        note(f, dur, o);
+      } catch {
+        /* audio is optional */
+      }
+    },
+    sfx: (name) => sound.play(name),
+  });
+}
+
+function nextDaily() {
+  const fd = L.focusDay(state);
+  return L.dailyGames(state.day).find((g) => !fd.played.includes(g)) || null;
+}
+
+function finishGame(id, score, summary) {
+  if (game.id !== id || !game.stop) return;
+  const stop = game.stop;
+  game.stop = null;
+  stop();
+  const urge = game.urge;
+  game.urge = false;
+  const res = L.recordGame(state, id, score, { urge });
+  const g = gameInfo(id);
+  $('#gameStage').hidden = true;
+  $('#gameResult').hidden = false;
+  if (!res.ok) {
+    $('#resKicker').textContent = 'Not saved';
+    $('#resScore').textContent = '–';
+    $('#resUnit').textContent = '';
+    $('#resSummary').textContent = res.reason;
+    $('#resReward').replaceChildren();
+    return;
+  }
+  save();
+  const first = res.prev == null;
+  const calmGame = id === 'breathe';
+  $('#resKicker').textContent = calmGame ? (urge ? 'Reset done' : 'Nicely done') : first ? 'First score' : res.best ? 'New best' : 'Done';
+  $('#resKicker').classList.toggle('is-best', res.best && !first && !calmGame);
+  $('#resScore').textContent = g.fmt(score);
+  $('#resUnit').textContent = !first && !calmGame ? `${g.unit} · best ${g.fmt(state.focus.best[id])}` : g.unit;
+  $('#resSummary').textContent = summary;
+  const fd = L.focusDay(state);
+  const lines = [];
+  if (res.xp) lines.push(h('span', { class: 'xp-pill', text: `+${res.xp} XP` }));
+  if (res.brain) lines.push(h('span', { class: 'reward-line', text: `Brain workout complete: +${L.BRAIN_MIND} Mind` }));
+  if (urge) lines.push(h('span', { class: 'reward-line', text: `Urge swapped (${fd.urges} today)` }));
+  if (!res.xp && !urge) lines.push(h('span', { class: 'reward-line muted', text: 'XP is paid on the first play of each game a day.' }));
+  $('#resReward').replaceChildren(...lines);
+  const nx = urge ? null : nextDaily();
+  $('#resNext').dataset.next = nx || '';
+  $('#resNext span').textContent = nx ? `Next: ${gameInfo(nx).name}` : urge ? 'Back to my day' : 'Done';
+  announce(`${g.name}: ${g.fmt(score)}. ${res.best && !first ? 'New best. ' : ''}${res.xp ? `Plus ${res.xp} XP.` : ''}`);
+  sound.play(res.brain || (res.best && !first) ? 'achievement' : 'complete');
+  fx.replay($('#gameResult'), 'is-in', 700);
+  $('#resNext').focus({ preventScroll: true });
+  requestAnimationFrame(() => {
+    const r = $('#resScore').getBoundingClientRect();
+    if (res.xp || res.best) {
+      fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#ffffff', '#a78bfa'], count: res.brain ? 60 : 30 });
+      if (res.xp) fx.floatText(r.left + r.width / 2, r.top - 8, `+${res.xp} XP`, 'xp');
+    }
+  });
+  renderFocus();
+  renderLevel();
+  renderStats();
+  renderHeatmap();
+  renderAchievements();
+  renderHome();
+  if (res.levels.length) setTimeout(() => showLevelUp(res.levels), 900);
+  res.unlocked.forEach((a, i) => setTimeout(() => achievementToast(a), 300 + i * 700));
+}
+
+function urgeReset() {
+  sound.play('click');
+  openGame(URGE_POOL[Math.floor(Math.random() * URGE_POOL.length)], { urge: true });
+}
+
+$('#gameStart').addEventListener('click', beginGame);
+$('#resAgain').addEventListener('click', () => {
+  $('#gameBest').textContent = bestText(game.id);
+  beginGame();
+});
+$('#resNext').addEventListener('click', () => {
+  const nx = $('#resNext').dataset.next;
+  if (nx) openGame(nx);
+  else $('#gameDialog').close();
+});
+$('#gameDialog').addEventListener('close', () => {
+  game.stop?.();
+  game.stop = null;
+  game.urge = false;
+  flushToasts();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-game]');
+  if (b && !b.closest('#gameDialog')) openGame(b.dataset.game);
+});
+$('#urgeBtn').addEventListener('click', urgeReset);
+$('#homeUrge').addEventListener('click', urgeReset);
+
 /* ---------- start ---------- */
 
 buildMoods();
@@ -2328,6 +2575,7 @@ renderAchievements();
 renderBody();
 renderGoals();
 renderJournal(true);
+renderFocus();
 renderHome();
 moveDockGlow();
 document.body.classList.add('is-ready');

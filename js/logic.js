@@ -140,6 +140,9 @@ export const ACHIEVEMENTS = [
   { id: 'early', name: 'Early Bird', desc: 'Complete a quest before 8 a.m.', test: (s) => s.counters.early >= 1 },
   { id: 'owl', name: 'Night Owl', desc: 'Complete a quest after 10 p.m.', test: (s) => s.counters.late >= 1 },
   { id: 'goal1', name: 'Goal Getter', desc: 'Reach one of your goals', test: (s) => s.counters.goals >= 1 },
+  { id: 'focus1', name: 'Warmed Up', desc: 'Play your first brain game', test: (s) => s.counters.games >= 1 },
+  { id: 'sharp7', name: 'Sharp Mind', desc: "Finish the day's brain workout on 7 days", test: (s) => s.counters.brain >= 7 },
+  { id: 'unhooked', name: 'Unhooked', desc: 'Swap 10 urges to scroll for a reset', test: (s) => s.counters.urges >= 10 },
   { id: 'journal7', name: 'Reflective', desc: 'Write in your journal on 7 days', test: (s) => s.counters.journal >= 7 },
   { id: 'hydrated', name: 'Hydrated', desc: 'Reach your water goal on 7 days', test: (s) => wellnessCount(s, GOAL_MET.water) >= 7 },
   { id: 'rested', name: 'Well Rested', desc: 'Sleep 7 hours or more on 7 nights', test: (s) => wellnessCount(s, GOAL_MET.sleep) >= 7 },
@@ -240,7 +243,7 @@ export function defaultState(today = dayKey()) {
     })),
     nextId: STARTER.length + 1,
     history: {},
-    counters: { completed: 0, hard: 0, perfect: 0, bought: 0, early: 0, late: 0, goals: 0, journal: 0 },
+    counters: { completed: 0, hard: 0, perfect: 0, bought: 0, early: 0, late: 0, goals: 0, journal: 0, games: 0, brain: 0, urges: 0 },
     achievements: {},
     owned: [],
     bestStreak: 0,
@@ -248,6 +251,7 @@ export function defaultState(today = dayKey()) {
     goals: [],
     nextGoalId: 1,
     journal: {},
+    focus: { best: {}, scores: {}, days: {} },
     settings: { sound: true, portrait: 'photo' },
   };
 }
@@ -361,6 +365,7 @@ export function normalize(raw, today = dayKey()) {
       if (e) s.journal[k] = e;
     }
   }
+  s.focus = cleanFocus(raw.focus);
   s.achievements = {};
   if (raw.achievements && typeof raw.achievements === 'object') {
     for (const a of ACHIEVEMENTS) if (typeof raw.achievements[a.id] === 'string') s.achievements[a.id] = raw.achievements[a.id];
@@ -844,3 +849,105 @@ export function conditions(s, today = s.day) {
 export const BASELINE = { fitness: 0, skin: 0, rest: 0.5, hydration: 0 };
 /** Where steady habits lead: what the "future you" preview shows. */
 export const POTENTIAL = { fitness: 1, skin: 1, rest: 1, hydration: 1 };
+
+/* ---------- focus: brain games and scroll breaks ---------- */
+
+/** better: whether a lower or a higher score wins. */
+export const GAMES = {
+  reflex: { better: 'low', max: 5000 },
+  pattern: { better: 'high', max: 99 },
+  ink: { better: 'high', max: 200 },
+  hunt: { better: 'low', max: 999 },
+  spot: { better: 'high', max: 99 },
+  pitch: { better: 'high', max: 99 },
+  breathe: { better: 'high', max: 99 },
+};
+export const DAILY_POOL = ['reflex', 'pattern', 'ink', 'hunt', 'spot', 'pitch'];
+export const DAILY_COUNT = 3;
+export const GAME_XP = 10; // the first play of each game on a day
+export const BRAIN_XP = 30; // all of the day's three games played
+export const BRAIN_MIND = 2;
+export const URGE_XP = 5;
+export const URGE_XP_DAY = 5; // urges that pay XP each day
+export const SCORES_KEEP = 30;
+const FOCUS_DAYS_KEEP = 400;
+
+/** The day's three games: the same for everyone on a given day, different from one day to the next. */
+export function dailyGames(day) {
+  let seed = 0;
+  for (const ch of day) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = [...DAILY_POOL];
+  const out = [];
+  while (out.length < DAILY_COUNT) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    out.push(pool.splice((seed >>> 8) % pool.length, 1)[0]);
+  }
+  return out;
+}
+
+const better = (id, a, b) => (GAMES[id].better === 'low' ? a < b : a > b);
+const validScore = (id, v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= GAMES[id].max;
+
+function cleanFocus(f) {
+  const out = { best: {}, scores: {}, days: {} };
+  if (!f || typeof f !== 'object') return out;
+  for (const id of Object.keys(GAMES)) {
+    if (validScore(id, f.best?.[id])) out.best[id] = f.best[id];
+    const list = Array.isArray(f.scores?.[id]) ? f.scores[id] : [];
+    const clean = list.filter((x) => Array.isArray(x) && DAY.test(x[0]) && validScore(id, x[1])).slice(-SCORES_KEEP).map((x) => [x[0], x[1]]);
+    if (clean.length) out.scores[id] = clean;
+  }
+  if (f.days && typeof f.days === 'object') {
+    const keys = Object.keys(f.days).filter((k) => DAY.test(k)).sort().slice(-FOCUS_DAYS_KEEP);
+    for (const k of keys) {
+      const d = f.days[k];
+      if (!d || typeof d !== 'object') continue;
+      const played = Array.isArray(d.played) ? [...new Set(d.played.filter((id) => id in GAMES))] : [];
+      out.days[k] = { played, urges: Math.min(999, int(d.urges)), ...(d.done ? { done: true } : {}) };
+    }
+  }
+  return out;
+}
+
+export const focusDay = (s, day = s.day) => s.focus.days[day] || { played: [], urges: 0 };
+
+/**
+ * Records a finished game. urge: it was started from "I was about to scroll".
+ * Pays GAME_XP for each game's first play of the day, URGE_XP for the first URGE_XP_DAY urges a day,
+ * and BRAIN_XP plus BRAIN_MIND Mind points once the day's three games are all played.
+ */
+export function recordGame(s, id, score, { urge = false, today = s.day } = {}) {
+  if (!(id in GAMES)) return { ok: false, reason: 'Unknown game.' };
+  if (!validScore(id, score)) return { ok: false, reason: 'That score looks wrong.' };
+  const prev = s.focus.best[id];
+  const isBest = prev == null || better(id, score, prev);
+  if (isBest) s.focus.best[id] = score;
+  const list = (s.focus.scores[id] ||= []);
+  list.push([today, score]);
+  if (list.length > SCORES_KEEP) list.splice(0, list.length - SCORES_KEEP);
+  const day = (s.focus.days[today] ||= { played: [], urges: 0 });
+  let xp = 0;
+  if (!day.played.includes(id)) {
+    day.played.push(id);
+    xp += GAME_XP;
+  }
+  s.counters.games += 1;
+  if (urge) {
+    day.urges += 1;
+    s.counters.urges += 1;
+    if (day.urges <= URGE_XP_DAY) xp += URGE_XP;
+  }
+  let brain = false;
+  if (!day.done && dailyGames(today).every((g) => day.played.includes(g))) {
+    day.done = true;
+    brain = true;
+    s.counters.brain += 1;
+    s.stats.mind += BRAIN_MIND;
+    xp += BRAIN_XP;
+  }
+  const keys = Object.keys(s.focus.days).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - FOCUS_DAYS_KEEP))) delete s.focus.days[k];
+  const levels = xp ? gainXp(s, xp) : [];
+  if (xp) (s.history[today] ||= { xp: 0, done: 0 }).xp += xp;
+  return { ok: true, xp, best: isBest, prev: prev ?? null, brain, levels, unlocked: unlockAchievements(s, today) };
+}

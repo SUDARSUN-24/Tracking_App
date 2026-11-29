@@ -456,3 +456,64 @@ test('normalize cleans hostile goals and journal entries', () => {
   assert.deepEqual(Object.keys(s.journal), ['2026-11-28']);
   assert.deepEqual(s.journal['2026-11-28'].did, []);
 });
+
+test('daily brain workout: three different games, the same all day, changing day to day', () => {
+  const a = L.dailyGames('2026-11-30');
+  assert.equal(a.length, 3);
+  assert.equal(new Set(a).size, 3);
+  assert.ok(a.every((g) => L.DAILY_POOL.includes(g)));
+  assert.deepEqual(L.dailyGames('2026-11-30'), a);
+  const week = new Set(Array.from({ length: 7 }, (_, i) => L.dailyGames(L.addDays('2026-11-30', i)).join()));
+  assert.ok(week.size > 1, 'the picks change');
+});
+
+test('games pay XP once a day each, the brain workout once, urges up to five a day', () => {
+  const day = '2026-11-30';
+  const s = L.defaultState(day);
+  const [g1, g2, g3] = L.dailyGames(day);
+  const r1 = L.recordGame(s, g1, 5, { today: day });
+  assert.equal(r1.xp, L.GAME_XP);
+  assert.equal(r1.best, true);
+  assert.ok(s.achievements.focus1);
+  assert.equal(L.recordGame(s, g1, 6, { today: day }).xp, 0, 'second play of the same game');
+  L.recordGame(s, g2, 5, { today: day });
+  const mind = s.stats.mind;
+  const r3 = L.recordGame(s, g3, 5, { today: day });
+  assert.equal(r3.brain, true);
+  assert.equal(r3.xp, L.GAME_XP + L.BRAIN_XP);
+  assert.equal(s.stats.mind, mind + L.BRAIN_MIND);
+  assert.equal(L.focusDay(s, day).done, true);
+  assert.equal(s.counters.brain, 1);
+  const xps = Array.from({ length: 7 }, () => L.recordGame(s, 'breathe', 4, { urge: true, today: day }).xp);
+  assert.deepEqual(xps, [L.GAME_XP + L.URGE_XP, L.URGE_XP, L.URGE_XP, L.URGE_XP, L.URGE_XP, 0, 0]);
+  assert.equal(s.counters.urges, 7);
+  assert.equal(s.history[day].xp, L.GAME_XP * 4 + L.BRAIN_XP + L.URGE_XP * 5);
+});
+
+test('best scores respect lower-is-better games and bad scores are refused', () => {
+  const s = L.defaultState('2026-11-30');
+  L.recordGame(s, 'reflex', 320);
+  assert.equal(L.recordGame(s, 'reflex', 350).best, false);
+  assert.equal(L.recordGame(s, 'reflex', 280).best, true);
+  assert.equal(s.focus.best.reflex, 280);
+  assert.equal(L.recordGame(s, 'pattern', 3).best, true);
+  assert.equal(L.recordGame(s, 'pattern', 2).best, false);
+  assert.equal(L.recordGame(s, 'nope', 1).ok, false);
+  assert.equal(L.recordGame(s, 'reflex', NaN).ok, false);
+  assert.equal(L.recordGame(s, 'reflex', -1).ok, false);
+  for (let i = 0; i < 40; i += 1) L.recordGame(s, 'ink', i);
+  assert.equal(s.focus.scores.ink.length, L.SCORES_KEEP);
+});
+
+test('focus data survives a save and junk is cleaned out', () => {
+  const s = L.defaultState('2026-11-30');
+  L.recordGame(s, 'spot', 7, { urge: true });
+  const back = L.normalize(JSON.parse(JSON.stringify(s)), '2026-11-30');
+  assert.deepEqual(back.focus, s.focus);
+  assert.equal(back.counters.urges, 1);
+  const junk = L.normalize({ ...JSON.parse(JSON.stringify(s)), focus: { best: { spot: 'x', reflex: 1e9, hunt: 12.5 }, scores: { spot: [['bad', 1], ['2026-11-30', 3]] }, days: { x: {}, '2026-11-30': { played: ['spot', 'zzz'], urges: -3 } } } }, '2026-11-30');
+  assert.deepEqual(junk.focus.best, { hunt: 12.5 });
+  assert.deepEqual(junk.focus.scores, { spot: [['2026-11-30', 3]] });
+  assert.deepEqual(junk.focus.days, { '2026-11-30': { played: ['spot'], urges: 0 } });
+  assert.deepEqual(L.normalize({ v: 2 }, '2026-11-30').focus, { best: {}, scores: {}, days: {} });
+});

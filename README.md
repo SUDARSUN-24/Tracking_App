@@ -8,8 +8,19 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 
 ## What it does
 
-- **A black, glowing design.** Five screens in a floating dock at the bottom: Home, Tasks, Goals, Journal and You. Dark glass cards over a slow aurora, glowing violet and cyan accents, gradient headings in Space Grotesk, and cards that rise in one after another when a screen opens. No cartoons.
+- **A black, glowing design.** Six screens in a floating dock at the bottom: Home, Tasks, Focus, Goals, Journal and You. Dark glass cards over a slow aurora, glowing violet and cyan accents, gradient headings in Space Grotesk, and cards that rise in one after another when a screen opens. No cartoons.
 - **Home.** A greeting, a day score ring (half your tasks, half your four body-care habits), your level, streak and XP today, the next four pending tasks to tick off right there, your daily habits, and a peek at your goals and today's journal entry.
+- **Focus: games instead of scrolling.** Seven short games, each training one sense:
+  - **Reflex** (reaction): tap the moment the pad glows; your score is the average of five taps, and early taps don't count.
+  - **Pattern** (memory): repeat the tiles that flashed; each level adds a tile.
+  - **Ink** (focus): tap the colour of the ink, not the word, for 30 seconds.
+  - **Number hunt** (vision): find 1 to 25 in a shuffled grid.
+  - **Spot it** (perception): find the one tile that is a slightly different shade while the grid grows.
+  - **Pitch** (hearing): say whether the second note was higher or lower as they get closer together.
+  - **Breathe** (calm): a minute of box breathing with a glowing circle.
+
+  Three of them make up **today's brain workout** (they change every day): play all three for +30 XP and 2 Mind points. Each game's first play of the day pays +10 XP, and every game keeps your best score and a trend line of your last ten.
+- **"I was about to scroll."** Catch the urge and tap the button (on Home or Focus) for a one-minute reset: breathing or a quick game. Each urge you swap pays +5 XP (up to five a day) and is counted.
 - **Tasks.** Switch between Pending, Done and All, each with a count, and filter by category. The add-task options only appear while you type.
 - **Goals.** Bigger targets with a number, a unit and an optional deadline ("Read 12 books", "Run 100 km by 31 December"). Step them up or down; each shows a progress ring, a bar and the days left, or how overdue it is. Reaching one pays 100 XP and 30 gold.
 - **Journal.** Pick how the day felt (Rough to Great), see a list of what you did today (finished tasks, habits and goal steps, filled in for you), and write a few lines. The first entry each day pays 15 XP. Past entries open and close below.
@@ -30,7 +41,7 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 - **Levels and stats.** XP fills the level bar (level 1 needs 100 XP, each level 20 more). Each category trains one of five stats, shown on a radar chart.
 - **Class perk.** Your class earns +20% XP on its own quest type (a Warrior on Workout quests, a Scholar on Study, and so on).
 - **Streaks.** Each day in a row with at least one quest done adds +2% XP, up to +20%. Finish every quest in a day (three or more) for a Perfect Day bonus of 25 gold.
-- **20 achievements** (including reaching a goal and journaling on 7 days), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
+- **23 achievements** (including reaching a goal, journaling on 7 days, finishing the brain workout on 7 days and swapping 10 urges to scroll), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
 - **A new day starts at midnight.** Daily quests come back, finished one-time quests are cleared, and body-care goals start fresh.
 - **Backups.** Save your progress as a file and load it on another device.
 
@@ -49,13 +60,14 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 
 ## Quality
 
-- **31 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
-- **72 browser checks** run with Playwright. They cover:
+- **35 unit tests** for the game rules (including the Focus games: daily picks, XP once a day, best scores, saving): XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
+- **128 browser checks** run with Playwright. They cover:
   - creating a hero, completing tasks, undo and levelling up;
   - the dock, the Pending / Done / All switch, goals (adding, stepping, reaching, deleting and undo) and the journal (saving, updating and reloading);
   - the new-day reset;
   - body-care logging, the guided workout, and the camera scan with a test camera;
   - taking, showing, previewing, switching and deleting the photo;
+  - playing all seven Focus games to the end, the brain workout bonus, the scroll swap, leaving a game early, and scores surviving a reload;
   - phone layouts and reduced motion;
   - carrying over data from the first version of the app.
 - **Accessibility:**
@@ -90,6 +102,7 @@ js/avatar.js           drawn SVG portrait (no longer shown on the main screens)
 js/scan.js             face scan: 3D-straightened outlines and colours
 js/photo.js            your photo: capture, storage, habit warp and the glow-up retouch
 js/glow-worker.js      draws the glow-up off the main thread
+js/games.js            the seven Focus games
 js/fx.js               glowing particles, floating text, sound
 js/app.js              rendering and interaction
 sw.js                  offline cache

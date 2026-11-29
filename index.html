@@ -69,6 +69,13 @@
       <symbol id="i-journal" viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z" /><path d="M6 3v18M10 8h5M10 12h5" /></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
       <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z" /><path d="M19 15c.3 1.6 1 2.3 2.5 2.5-1.6.3-2.3 1-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.6-.3 2.3-1 2.5-2.5z" /></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /><path d="M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M5.6 18.4l1.5-1.5M16.9 7.1l1.5-1.5" opacity=".5" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.6" /></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.7 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></symbol>
+      <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 3 7 21M17 3l-2 18M4 8.5h16M3.5 15.5h16" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0" /></symbol>
+      <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7" /></symbol>
     </svg>
 
     <a class="skip-link" href="#main">Skip to content</a>
@@ -138,6 +145,22 @@
             </div>
             <ul class="next__list" id="nextList"></ul>
             <p class="next__empty" id="nextEmpty" hidden>Nothing pending. Nice work.</p>
+          </section>
+
+          <section class="card card--wide sharpen" aria-labelledby="sharpenTitle">
+            <div class="sharpen__main">
+              <div class="card__head">
+                <h3 class="card__title" id="sharpenTitle"><svg class="ic" aria-hidden="true"><use href="#i-focus" /></svg>Sharpen up</h3>
+                <button class="link-btn" type="button" data-go="focus">All games</button>
+              </div>
+              <p class="muted" id="sharpenSub">Today's brain workout: three short games.</p>
+              <ul class="sharpen__games" id="sharpenGames"></ul>
+            </div>
+            <button class="urge-btn" type="button" id="homeUrge">
+              <span class="urge-btn__pulse" aria-hidden="true"></span>
+              <svg class="ic" aria-hidden="true"><use href="#i-bolt" /></svg>
+              <span class="urge-btn__text"><b>About to scroll?</b><small>Take a one-minute reset instead</small></span>
+            </button>
           </section>
 
           <section class="card habits card--wide" id="body" aria-labelledby="bodyTitle">
@@ -274,6 +297,35 @@
       </section>
 
       <!-- Goals: bigger things -->
+      <!-- Focus: brain games and scroll breaks -->
+      <section class="view view--focus" id="focus" aria-labelledby="focusTitle">
+        <div class="view__head">
+          <h2 class="view__title" id="focusTitle">Focus</h2>
+          <p class="view__sub">Short games that train your reflexes, memory, eyes and ears. A minute here does more for you than ten minutes of scrolling.</p>
+        </div>
+        <section class="card urge" aria-labelledby="urgeTitle">
+          <div class="urge__orb" aria-hidden="true"></div>
+          <div class="urge__text">
+            <h3 class="urge__title" id="urgeTitle">Reaching for your feed?</h3>
+            <p class="muted">Catch the urge and tap here instead. You get a one-minute reset, and +5 XP for each urge you swap (up to five a day).</p>
+            <p class="urge__count" id="urgeCount"></p>
+          </div>
+          <button class="btn btn--primary btn--lg urge__btn" type="button" id="urgeBtn"><svg class="ic" aria-hidden="true"><use href="#i-bolt" /></svg>I was about to scroll</button>
+        </section>
+        <section class="card brain" aria-labelledby="brainTitle">
+          <div class="card__head">
+            <h3 class="card__title" id="brainTitle">Today's brain workout</h3>
+            <p class="brain__state" id="brainState">0 / 3</p>
+          </div>
+          <p class="muted" id="brainSub">Play all three today for +30 XP and 2 Mind points. Each game's first play of the day pays +10 XP.</p>
+          <ol class="brain__list" id="brainList"></ol>
+        </section>
+        <div class="view__head view__head--sub">
+          <h3 class="section-title">All games</h3>
+        </div>
+        <ul class="games" id="gameGrid" aria-label="Games"></ul>
+      </section>
+
       <section class="view view--goals" id="goals" aria-labelledby="goalsTitle">
         <div class="view__head">
           <h2 class="view__title" id="goalsTitle">Goals</h2>
@@ -452,6 +504,7 @@
       <span class="dock__glow" aria-hidden="true"></span>
       <button type="button" data-tab="home" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home" /></svg><span>Home</span></button>
       <button type="button" data-tab="tasks"><svg class="ic" aria-hidden="true"><use href="#i-list" /></svg><span>Tasks</span></button>
+      <button type="button" data-tab="focus"><svg class="ic" aria-hidden="true"><use href="#i-focus" /></svg><span>Focus</span></button>
       <button type="button" data-tab="goals"><svg class="ic" aria-hidden="true"><use href="#i-target" /></svg><span>Goals</span></button>
       <button type="button" data-tab="journal"><svg class="ic" aria-hidden="true"><use href="#i-journal" /></svg><span>Journal</span></button>
       <button type="button" data-tab="you"><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg><span>You</span></button>
@@ -708,6 +761,40 @@
           <button class="btn btn--soft" type="button" id="woFinish">Finish and log</button>
           <button class="btn btn--primary" type="button" id="woPlay"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg><span>Start</span></button>
         </footer>
+      </div>
+    </dialog>
+
+    <!-- A focus game -->
+    <dialog class="dialog game-dialog" id="gameDialog" aria-labelledby="gameTitle">
+      <div class="dialog__inner">
+        <header class="dialog__head">
+          <span class="game__icon" id="gameIcon" aria-hidden="true"></span>
+          <div>
+            <p class="game__sense" id="gameSense"></p>
+            <h2 id="gameTitle">Game</h2>
+          </div>
+          <button class="icon-btn" type="button" data-close aria-label="Close the game"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
+        </header>
+        <div class="dialog__body game">
+          <p class="game__hud" id="gameHud" aria-live="polite"></p>
+          <div class="game__intro" id="gameIntro">
+            <p class="game__how" id="gameHow"></p>
+            <p class="game__best" id="gameBest"></p>
+            <button class="btn btn--primary btn--lg" type="button" id="gameStart"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg>Start</button>
+          </div>
+          <div class="game__stage" id="gameStage" hidden></div>
+          <div class="game__result" id="gameResult" hidden>
+            <p class="game__kicker" id="resKicker">Done</p>
+            <p class="game__score glow-text" id="resScore"></p>
+            <p class="game__unit" id="resUnit"></p>
+            <p class="game__summary" id="resSummary"></p>
+            <p class="game__reward" id="resReward"></p>
+            <div class="game__actions">
+              <button class="btn btn--soft" type="button" id="resAgain"><svg class="ic" aria-hidden="true"><use href="#i-undo" /></svg>Play again</button>
+              <button class="btn btn--primary" type="button" id="resNext"><span>Next game</span><svg class="ic" aria-hidden="true"><use href="#i-arrow" /></svg></button>
+            </div>
+          </div>
+        </div>
       </div>
     </dialog>
 
