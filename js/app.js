@@ -152,7 +152,21 @@ function classCat(cls = state.hero.cls) {
 }
 
 function applyAccent() {
-  document.documentElement.style.setProperty('--accent', classCat().color);
+  // the light theme keeps one accent colour for every class
+}
+
+/** Your photo with today's habits applied, or your initial until you take one. */
+function showPortrait(el, name, c = cond()) {
+  el.classList.toggle('is-photo', !!photo);
+  if (photo) {
+    showPhoto(el, c, '');
+    return;
+  }
+  el._want = null;
+  const ch = (name || '').trim().charAt(0).toUpperCase() || '?';
+  const mono = el.querySelector(':scope > .mono');
+  if (mono && mono.textContent === ch) return;
+  el.replaceChildren(h('span', { class: 'mono', 'aria-hidden': 'true', text: ch }));
 }
 
 function cheer() {
@@ -249,17 +263,11 @@ function renderHeader() {
 function renderHero() {
   const hero = state.hero;
   const cls = L.CLASSES[hero.cls];
-  const usePhoto = !!photo && state.settings.portrait !== 'hero';
-  $('#portraitSwitch').hidden = !photo;
-  $$('#portraitSwitch [data-portrait]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.portrait === (usePhoto ? 'photo' : 'hero'))));
-  for (const el of [$('#heroAvatar'), $('#miniMe')]) {
-    el.classList.toggle('is-photo', usePhoto);
-    if (usePhoto) showPhoto(el, cond(), '');
-    else setAvatar(el, hero, { cond: cond(), still: el.id === 'miniMe' });
-  }
+  for (const el of [$('#heroAvatar'), $('#miniMe')]) showPortrait(el, hero.name);
+  $('#profilePhotoText').textContent = photo ? 'New photo' : 'Add photo';
   const hr = new Date().getHours();
   $('#greetTitle').textContent = `${hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'}, ${hero.name}`;
-  $('#heroAvatar').setAttribute('aria-label', `${hero.name}, level ${state.level} ${cls.label}. Customize your hero`);
+  $('#heroAvatar').setAttribute('aria-label', `${hero.name}, level ${state.level} ${cls.label}. Edit your profile`);
   $('#heroName').textContent = hero.name;
   $('#heroClass').textContent = cls.label;
   $('#heroTitle').textContent = L.titleFor(state.level);
@@ -350,7 +358,6 @@ function renderFilters() {
       h(
         'button',
         { type: 'button', class: 'filter', 'data-filter': k, 'aria-pressed': String(filter === k), style: color ? `--c:${color}` : null },
-        k === 'all' ? null : icon(CAT_ICON[k]),
         label,
         h('span', { class: 'filter__n', text: String(n) }),
       ),
@@ -366,12 +373,7 @@ function questItem(q, streak) {
   li.classList.toggle('is-done', q.done);
   $('.quest__name', li).textContent = q.name;
   const meta = $('.quest__meta', li);
-  meta.append(
-    h('span', { class: 'quest__cat', text: cat.label }),
-    h('span', { class: `diff diff--${q.difficulty}`, text: L.DIFFICULTY[q.difficulty].label }),
-    h('span', { text: q.repeat === 'daily' ? 'Daily' : 'One-time' }),
-  );
-  $('.quest__icon use', li).setAttribute('href', `#${CAT_ICON[q.category]}`);
+  meta.textContent = [cat.label, L.DIFFICULTY[q.difficulty].label, q.repeat === 'daily' ? 'Daily' : 'One-time'].join(' · ');
   const reward = $('.quest__reward', li);
   if (q.done) {
     reward.textContent = `+${q.earned} XP`;
@@ -776,7 +778,7 @@ function showLevelUp(levels) {
   $('#lvUnlocks').replaceChildren(
     ...unlocks.map((i) => h('li', {}, icon('i-sparkle'), `${i.name} is now in the shop`, h('span', { class: 'price', text: ` · ${i.price} gold` }))),
   );
-  $('#lvUnlocks').hidden = unlocks.length === 0;
+  $('#lvUnlocks').hidden = true; // the shop is gone with the drawn hero
   openDialog($('#levelDialog'));
   sound.play('level');
   // Wait for the pop-in to finish: while a dialog is animating, it is the reference box for the effects layer.
@@ -915,20 +917,20 @@ function renderEditor() {
 }
 
 function updatePreview() {
-  $('#editorAvatar').innerHTML = avatarSVG(draft, { label: `Preview of ${draft.name || 'your hero'}`, cond: cond() });
+  showPortrait($('#editorAvatar'), draft.name);
+  $('#editorScanText').textContent = photo ? 'Take a new photo' : 'Take my photo';
   const cls = L.CLASSES[draft.cls];
-  $('#editorCaption').textContent = `${draft.name || 'Your hero'} the ${cls.label}. ${cls.blurb}`;
-  $('#heroDialog').style.setProperty('--accent', classCat(draft.cls).color);
+  $('#editorCaption').textContent = `${draft.name || 'You'} · ${cls.label}. ${cls.blurb}`;
 }
 
 function openHeroEditor(first = false) {
   draft = structuredClone(state.hero);
   scanBackup = state.hero.face || null;
-  $('#heroDialogTitle').textContent = first ? 'Create your hero' : 'Customize your hero';
+  $('#heroDialogTitle').textContent = first ? 'Welcome to LevelUp Daily' : 'Edit your profile';
   $('#heroDialogSub').textContent = first
-    ? 'Every habit you finish is a quest. Your hero levels up with you.'
-    : 'Change your look any time. Your level and progress stay the same.';
-  $('#heroSave').textContent = first ? 'Begin your adventure' : 'Save hero';
+    ? 'Every habit you finish earns XP. Pick a name and a class to start.'
+    : 'Change your name or class any time. Your level and progress stay the same.';
+  $('#heroSave').textContent = first ? 'Get started' : 'Save';
   $('#heroCancel').hidden = first;
   $('#heroClose').hidden = first;
   renderEditor();
@@ -1217,8 +1219,7 @@ $('#miniMe').addEventListener('click', () => setTab('hero'));
 
 $('#customizeBtn').addEventListener('click', () => openHeroEditor(false));
 $('#heroAvatar').addEventListener('click', () => openHeroEditor(false));
-$('#shopBtn').addEventListener('click', openShop);
-$('#goldChip').addEventListener('click', openShop);
+$('#profilePhotoBtn').addEventListener('click', () => scanFromGlow());
 
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
@@ -1438,14 +1439,6 @@ $('#photoDeleteBtn').addEventListener('click', (e) => {
   $('#scanOpenBtn').focus();
 });
 
-$$('#portraitSwitch [data-portrait]').forEach((b) =>
-  b.addEventListener('click', () => {
-    state.settings.portrait = b.dataset.portrait;
-    save();
-    renderHero();
-    sound.play('click');
-  }),
-);
 
 function wellnessFlow(patch, from) {
   const res = L.logWellness(state, patch, new Date());

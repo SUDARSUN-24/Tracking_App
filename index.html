@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>LevelUp Daily · turn your habits into an RPG</title>
     <meta name="description" content="A habit tracker that plays like an RPG: scan your face into a hero, track quests, water, sleep, workouts and skincare, and watch your hero glow up as your habits build. Free, no account, works offline." />
-    <meta name="theme-color" content="#0b0d1c" />
+    <meta name="theme-color" content="#f5f6f8" />
     <meta property="og:title" content="LevelUp Daily" />
     <meta property="og:description" content="Turn your daily habits into quests. Earn XP, level up your hero and keep your streak." />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/app.js"></script>
   </head>
@@ -84,12 +84,11 @@
         <button type="button" data-tab="progress"><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg>Progress</button>
       </nav>
       <div class="topbar__actions">
-        <button class="gold-chip" id="goldChip" type="button">
+        <span class="gold-chip" id="goldChip" title="Gold earned from quests">
           <svg class="ic ic--fill" aria-hidden="true"><use href="#i-coin" /></svg>
           <span class="sr-only">Gold:</span>
           <span id="goldValue">0</span>
-          <span class="gold-chip__shop">Shop</span>
-        </button>
+        </span>
         <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Sound effects">
           <svg class="ic" aria-hidden="true"><use href="#i-sound" /></svg>
         </button>
@@ -104,11 +103,7 @@
 
       <aside class="profile" id="hero" aria-labelledby="heroName">
         <div class="card hero-card">
-          <button class="hero-card__avatar" id="heroAvatar" type="button" aria-label="Customize your hero"></button>
-          <div class="portrait-switch" id="portraitSwitch" role="group" aria-label="Show on your profile" hidden>
-            <button type="button" data-portrait="photo" aria-pressed="true">Photo</button>
-            <button type="button" data-portrait="hero" aria-pressed="false">Hero</button>
-          </div>
+          <button class="hero-card__avatar" id="heroAvatar" type="button" aria-label="Edit your profile"></button>
           <h2 class="hero-card__name" id="heroName">Nova</h2>
           <p class="hero-card__class"><span id="heroClass">Scholar</span> <span class="dot" aria-hidden="true">·</span> <span id="heroTitle">Novice</span></p>
 
@@ -139,8 +134,8 @@
           <p class="hero-card__perk" id="heroPerk"></p>
 
           <div class="hero-card__actions">
-            <button class="btn btn--soft" id="customizeBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg>Customize</button>
-            <button class="btn btn--gold" id="shopBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bag" /></svg>Shop</button>
+            <button class="btn btn--soft" id="customizeBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg>Edit profile</button>
+            <button class="btn btn--soft" id="profilePhotoBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="profilePhotoText">Add photo</span></button>
           </div>
         </div>
       </aside>
@@ -258,7 +253,7 @@
               <svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg>
               <p>No quests here yet. Add one above and start levelling up.</p>
             </div>
-            <p class="hint">Tip: press <kbd>N</kbd> to add a quest, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.</p>
+            
           </section>
         </section>
 
@@ -351,7 +346,6 @@
         <button class="quest__check" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="quest__tick" d="M5 12.5l4.2 4.2L19 7" /></svg>
         </button>
-        <span class="quest__icon" aria-hidden="true"><svg class="ic"><use href="#i-study" /></svg></span>
         <div class="quest__body">
           <p class="quest__name"></p>
           <p class="quest__meta"></p>
@@ -378,8 +372,8 @@
           <div class="editor__preview">
             <div class="avatar-frame" id="editorAvatar"></div>
             <p class="editor__caption" id="editorCaption"></p>
-            <button class="btn btn--primary btn--sm" type="button" id="editorScanBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg>Scan my face</button>
-            <button class="btn btn--soft btn--sm" type="button" id="randomBtn"><svg class="ic" aria-hidden="true"><use href="#i-dice" /></svg>Randomize look</button>
+            <button class="btn btn--soft btn--sm" type="button" id="editorScanBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="editorScanText">Take my photo</span></button>
+            <button class="btn btn--soft btn--sm" type="button" id="randomBtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-dice" /></svg>Randomize look</button>
           </div>
           <div class="editor__controls">
             <label class="field">
@@ -390,6 +384,7 @@
               <legend class="field__label">Class <small>earns +20% XP on its quest type</small></legend>
               <div class="class-grid" id="classOptions"></div>
             </fieldset>
+            <div class="editor__look" hidden>
             <fieldset class="field">
               <legend class="field__label">Face shape <small id="faceShapeNote">or scan your face for an exact match</small></legend>
               <div class="pills" id="faceShapeOptions"></div>
@@ -418,6 +413,7 @@
             <div class="field" id="gearField">
               <p class="field__label">Gear <small>buy more in the shop with gold from quests</small></p>
               <div id="gearOptions" class="gear"></div>
+            </div>
             </div>
           </div>
         </div>

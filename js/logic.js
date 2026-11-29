@@ -10,11 +10,11 @@ export const STAT_LABEL = {
 };
 
 export const CATEGORIES = {
-  study: { label: 'Study', stat: 'mind', color: '#8ea2ff' },
-  workout: { label: 'Workout', stat: 'strength', color: '#ff7a7a' },
-  skill: { label: 'Skill', stat: 'discipline', color: '#ffbe55' },
-  read: { label: 'Read', stat: 'clarity', color: '#5fe0cf' },
-  health: { label: 'Health', stat: 'vitality', color: '#86e88a' },
+  study: { label: 'Study', stat: 'mind', color: '#4f6bed' },
+  workout: { label: 'Workout', stat: 'strength', color: '#e5484d' },
+  skill: { label: 'Skill', stat: 'discipline', color: '#d97706' },
+  read: { label: 'Read', stat: 'clarity', color: '#0d9488' },
+  health: { label: 'Health', stat: 'vitality', color: '#16a34a' },
 };
 
 export const CLASSES = {
