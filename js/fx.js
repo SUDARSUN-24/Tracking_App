@@ -39,17 +39,6 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function drawStar(r) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const rad = i % 2 ? r * 0.45 : r;
-    const a = (Math.PI / 5) * i - Math.PI / 2;
-    ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-  }
-  ctx.closePath();
-  ctx.fill();
-}
-
 function tick(t) {
   const k = last ? Math.min(3, (t - last) / 16.67) : 1;
   last = t;
@@ -65,23 +54,29 @@ function tick(t) {
     p.life -= k;
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 24));
     ctx.fillStyle = p.c;
+    ctx.strokeStyle = p.c;
+    ctx.shadowColor = p.c;
+    ctx.shadowBlur = p.s * 1.6;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    if (p.shape === 'rect') {
-      // confetti flutters: scale one axis with a sine
-      ctx.scale(1, Math.abs(Math.sin(p.rot * 2)) * 0.8 + 0.2);
-      ctx.fillRect(-p.s / 2, -p.s / 3, p.s, (p.s * 2) / 3);
-    } else if (p.shape === 'star') {
-      drawStar(p.s / 1.6);
+    if (p.shape === 'spark') {
+      // a short streak along the direction of travel
+      ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.lineWidth = Math.max(1, p.s / 4);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-p.s * 0.9, 0);
+      ctx.lineTo(p.s * 0.9, 0);
+      ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.arc(0, 0, p.s / 2.4, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.s / 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
   ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
   if (parts.length) {
     raf = requestAnimationFrame(tick);
   } else {
@@ -95,7 +90,7 @@ function run() {
   if (!raf) raf = requestAnimationFrame(tick);
 }
 
-const SHAPES = ['star', 'circle', 'rect'];
+const SHAPES = ['spark', 'dot', 'spark'];
 
 export const fx = {
   /** A small explosion of stars and sparks at (x, y). */
@@ -123,7 +118,7 @@ export const fx = {
   },
 
   /** Confetti from the top of the screen. */
-  confetti({ count = 170, colors = ['#ffcc4d', '#8ea2ff', '#ff7a7a', '#5fe0cf', '#86e88a', '#d7a5ff', '#ffffff'] } = {}) {
+  confetti({ count = 120, colors = ['#a78bfa', '#22d3ee', '#ffffff', '#f0abfc', '#5eead4'] } = {}) {
     if (calm()) return;
     ensureCanvas();
     const w = window.innerWidth;
@@ -135,12 +130,12 @@ export const fx = {
         vy: 2 + Math.random() * 3.5,
         g: 0.06,
         drag: 0.995,
-        s: 8 + Math.random() * 6,
+        s: 4 + Math.random() * 5,
         c: colors[i % colors.length],
         life: 200 + Math.random() * 80,
         rot: Math.random() * 6,
         vr: (Math.random() - 0.5) * 0.25,
-        shape: i % 6 === 0 ? 'star' : 'rect',
+        shape: 'dot',
       });
     }
     run();

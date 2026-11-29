@@ -172,7 +172,7 @@ test('shop: level gate, gold check, buy equips, owned items equip', () => {
   assert.equal(r.ok, true);
   assert.equal(s.gold, 70);
   assert.equal(s.hero.accessory, 'glasses');
-  assert.ok(r.unlocked.some((a) => a.id === 'shopper'));
+  assert.ok(!r.unlocked.some((a) => a.id === 'shopper'), 'the shop achievement is retired');
   assert.equal(L.buyItem(s, 'glasses').ok, false);
   assert.equal(L.equip(s, 'accessory', 'none'), true);
   assert.equal(L.equip(s, 'accessory', 'crown'), false, 'cannot equip what you do not own');
@@ -397,4 +397,62 @@ test('the profile portrait setting defaults to the photo and only accepts known 
   assert.equal(keep.settings.sound, false);
   const bad = L.normalize({ ...L.defaultState('2026-11-29'), settings: { portrait: '<img onerror=x>' } }, '2026-11-29');
   assert.equal(bad.settings.portrait, 'photo');
+});
+
+test('goals: add, step, complete once with a reward, and clamp', () => {
+  const s = fresh();
+  assert.equal(L.addGoal(s, { title: '  ', target: 5 }).ok, false);
+  assert.equal(L.addGoal(s, { title: 'Read books', target: 0 }).ok, false);
+  assert.equal(L.addGoal(s, { title: 'Read books', target: 2.5 }).ok, false);
+  assert.equal(L.addGoal(s, { title: 'Read books', target: 3, deadline: '2026-11-01' }).ok, false);
+  const { goal } = L.addGoal(s, { title: 'Read books', target: 3, unit: 'books', deadline: '2026-12-31' });
+  assert.equal(goal.id, 'g1');
+  assert.equal(L.daysLeft(goal, '2026-11-29'), 32);
+  assert.equal(L.stepGoal(s, 'g1', -1), null, 'cannot go below zero');
+  assert.equal(L.stepGoal(s, 'g1', 1).completed, false);
+  const xp = s.totalXp;
+  const gold = s.gold;
+  const done = L.stepGoal(s, 'g1', 5);
+  assert.equal(done.completed, true);
+  assert.equal(goal.progress, 3, 'clamped to the target');
+  assert.equal(goal.doneAt, '2026-11-29');
+  assert.equal(s.totalXp - xp, L.GOAL_XP);
+  assert.equal(s.gold - gold, L.GOAL_GOLD);
+  assert.deepEqual(goal.log, { '2026-11-29': 3 });
+  assert.ok(s.achievements.goal1);
+  assert.equal(L.stepGoal(s, 'g1', 1), null, 'a finished goal is locked');
+  assert.equal(L.removeGoal(s, 'g1'), true);
+  assert.equal(s.goals.length, 0);
+});
+
+test('journal: one reward a day, text cleaned, empty refused', () => {
+  const s = fresh();
+  assert.equal(L.saveJournal(s, { mood: 'nope', text: '   ' }).ok, false);
+  const a = L.saveJournal(s, { mood: 'good', text: 'Line one  \r\n\n\n\nLine   two', did: ['Read 15 pages', ''] });
+  assert.equal(a.ok, true);
+  assert.equal(a.xp, L.JOURNAL_XP);
+  assert.equal(s.journal['2026-11-29'].text, 'Line one\n\nLine two');
+  assert.deepEqual(s.journal['2026-11-29'].did, ['Read 15 pages']);
+  const b = L.saveJournal(s, { mood: 'great', text: 'Edited' });
+  assert.equal(b.xp, 0, 'editing the same day pays nothing more');
+  assert.equal(s.journal['2026-11-29'].mood, 'great');
+  assert.equal(s.counters.journal, 1);
+  assert.equal(L.saveJournal(s, { text: 'x'.repeat(5000) }).entry.text.length, L.JOURNAL_MAX);
+});
+
+test('normalize cleans hostile goals and journal entries', () => {
+  const s = L.normalize(
+    {
+      ...L.defaultState('2026-11-29'),
+      goals: [{ id: 'g7', title: '<b>Run</b>', target: 1e9, progress: -4, deadline: 'soon', log: { 'bad': 3, '2026-11-28': 2 } }, { title: '' }, 'x', { id: 'g7', title: 'dup', target: 2 }],
+      journal: { '2026-11-28': { mood: 'great', text: 'ok', did: 'not a list' }, nope: { mood: 'good' }, '2026-11-27': { mood: 'meh', text: '' } },
+    },
+    '2026-11-29',
+  );
+  assert.equal(s.goals.length, 1);
+  assert.deepEqual([s.goals[0].title, s.goals[0].target, s.goals[0].progress, s.goals[0].deadline], ['<b>Run</b>', L.GOAL_TARGET_MAX, 0, null]);
+  assert.deepEqual(s.goals[0].log, { '2026-11-28': 2 });
+  assert.equal(s.nextGoalId, 8);
+  assert.deepEqual(Object.keys(s.journal), ['2026-11-28']);
+  assert.deepEqual(s.journal['2026-11-28'].did, []);
 });

@@ -40,7 +40,7 @@ const ACH_ICON = {
   first: 'i-flag', q10: 'i-check', q50: 'i-skill', q100: 'i-trophy',
   streak3: 'i-flame', streak7: 'i-flame', streak30: 'i-flame',
   perfect: 'i-star', hard5: 'i-bolt', lvl5: 'i-shield', lvl10: 'i-shield',
-  balanced: 'i-penta', early: 'i-sun', owl: 'i-moon', shopper: 'i-bag',
+  balanced: 'i-penta', early: 'i-sun', owl: 'i-moon', shopper: 'i-bag', goal1: 'i-target', journal7: 'i-journal',
   hydrated: 'i-drop', rested: 'i-moon', glow: 'i-sparkle', chiselled: 'i-workout',
 };
 const SKINS = ['#ffe3cf', '#f3cfb3', '#e5b48f', '#c99470', '#a8714d', '#865637', '#5e3a25'];
@@ -266,7 +266,8 @@ function renderHero() {
   for (const el of [$('#heroAvatar'), $('#miniMe')]) showPortrait(el, hero.name);
   $('#profilePhotoText').textContent = photo ? 'New photo' : 'Add photo';
   const hr = new Date().getHours();
-  $('#greetTitle').textContent = `${hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'}, ${hero.name}`;
+  $('#greetWord').textContent = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  $('#greetName').textContent = hero.name;
   $('#heroAvatar').setAttribute('aria-label', `${hero.name}, level ${state.level} ${cls.label}. Edit your profile`);
   $('#heroName').textContent = hero.name;
   $('#heroClass').textContent = cls.label;
@@ -302,7 +303,7 @@ function renderLevel() {
   }
   fx.countUp($('#levelNum'), shown.level, state.level, 500);
   $('#xpText').textContent = `${state.xp} / ${need} XP`;
-  $('#miniLevel').textContent = `Level ${state.level}`;
+  $('#miniLevel').textContent = String(state.level);
   $('#miniXp').style.width = `${pct}%`;
   $('#xpNext').textContent = `${need - state.xp} to level ${state.level + 1}`;
   $('#heroTitle').textContent = L.titleFor(state.level);
@@ -402,7 +403,18 @@ function renderQuests({ focusId = null, animateNew = true } = {}) {
   list.dataset.ready = '1';
 
   const order = [...state.quests.filter((q) => !q.done), ...state.quests.filter((q) => q.done)];
-  const visible = order.filter((q) => filter === 'all' || q.category === filter);
+  const visible = order.filter((q) => (filter === 'all' || q.category === filter) && (status === 'all' || q.done === (status === 'done')));
+  const nDone = state.quests.filter((q) => q.done).length;
+  $('#cntPending').textContent = String(state.quests.length - nDone);
+  $('#cntDone').textContent = String(nDone);
+  $('#cntAll').textContent = String(state.quests.length);
+  $('#emptyText').textContent = !state.quests.length
+    ? 'Nothing here yet. Add a task above.'
+    : status === 'pending'
+      ? 'Nothing pending. Everything is done for today.'
+      : status === 'done'
+        ? 'Nothing finished yet today.'
+        : 'No tasks in this category.';
   const streak = streakNow();
   list.replaceChildren(...visible.map((q) => questItem(q, streak)));
 
@@ -424,6 +436,7 @@ function renderQuests({ focusId = null, animateNew = true } = {}) {
   }
   $('#emptyState').hidden = visible.length > 0;
   renderFilters();
+  renderHome();
   if (focusId) $(`.quest[data-id="${focusId}"] .quest__check`)?.focus();
 }
 
@@ -586,6 +599,9 @@ function renderAll() {
   renderAchievements();
   updateAddReward();
   renderBody();
+  renderGoals();
+  renderJournal(true);
+  renderHome();
 }
 
 /* ---------- quest actions ---------- */
@@ -604,18 +620,17 @@ function completeFlow(id, btn, li) {
   const r = btn.getBoundingClientRect();
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;
-  fx.burst(cx, cy, { colors: [cat.color, '#ffd76a', '#ffffff'] });
+  fx.burst(cx, cy, { colors: [cat.color, '#a78bfa', '#22d3ee', '#ffffff'] });
   fx.floatText(cx, cy - 14, `+${reward.xp} XP`, 'xp');
   setTimeout(() => fx.floatText(cx + 26, cy - 4, `+${reward.gold}`, 'gold'), 140);
   sound.play('complete');
   cheer();
 
-  const goldTarget = $('#goldChip');
-  fx.coins(btn, goldTarget, Math.min(8, 2 + Math.round(reward.gold / 5)), () => {
+  setTimeout(() => {
     sound.play('coin');
     renderGold();
-    fx.replay(goldTarget, 'bump', 500);
-  });
+    fx.replay($('#goldChip'), 'bump', 500);
+  }, 420);
 
   renderLevel();
   renderStreak();
@@ -1204,19 +1219,6 @@ $('#resetYes').addEventListener('click', () => {
 
 /* ---------- navigation, shortcuts, new day ---------- */
 
-function setTab(tab) {
-  if (document.body.dataset.tab === tab) return;
-  document.body.dataset.tab = tab;
-  $$('[data-tab]').forEach((b) => {
-    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
-  });
-  window.scrollTo({ top: 0, behavior: 'auto' });
-  if (tab === 'glow') renderGlow();
-}
-$$('button[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
-$('#miniMe').addEventListener('click', () => setTab('hero'));
-
 $('#customizeBtn').addEventListener('click', () => openHeroEditor(false));
 $('#heroAvatar').addEventListener('click', () => openHeroEditor(false));
 $('#profilePhotoBtn').addEventListener('click', () => scanFromGlow());
@@ -1231,7 +1233,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
     e.preventDefault();
-    setTab('today');
+    setTab('tasks');
     $('#questName').focus();
   }
 });
@@ -1447,6 +1449,8 @@ function wellnessFlow(patch, from) {
   renderHero();
   renderStats();
   renderHeatmap();
+  renderHome();
+  renderJournal();
   if (!res.rewards.length) return res;
   const r0 = from?.getBoundingClientRect();
   res.rewards.forEach((r, i) => {
@@ -1454,16 +1458,16 @@ function wellnessFlow(patch, from) {
       if (r0 && r0.width) {
         const cx = r0.left + r0.width / 2;
         const cy = r0.top + r0.height / 2;
-        fx.burst(cx, cy, { colors: [GOAL_COLOR[r.goal], '#ffd76a', '#ffffff'] });
+        fx.burst(cx, cy, { colors: [GOAL_COLOR[r.goal], '#a78bfa', '#ffffff'] });
         fx.floatText(cx, cy - 14, `+${r.xp} XP`, 'xp');
       }
       sound.play('complete');
       cheer();
-      fx.coins(from, $('#goldChip'), 3, () => {
+      setTimeout(() => {
         sound.play('coin');
         renderGold();
         fx.replay($('#goldChip'), 'bump', 500);
-      });
+      }, 420);
       fx.replay($(`.tracker--${r.goal}`), 'goal-pop', 1200);
       toast({ title: r.label, body: `+${r.xp} XP · +${r.gold} gold. ${GOAL_EFFECT[r.goal]}`, icon: GOAL_ICON[r.goal], kind: 'good' });
     }, i * 600);
@@ -1923,8 +1927,387 @@ $('#workoutDialog').addEventListener('close', () => {
 
 buildBody();
 
+/* ---------- home, goals and journal ---------- */
+
+const GLOW = ['#a78bfa', '#22d3ee', '#ffffff'];
+const MOOD_LABEL = { rough: 'Rough', low: 'Low', okay: 'Okay', good: 'Good', great: 'Great' };
+const fmtDay = (key, long = false) =>
+  new Intl.DateTimeFormat(undefined, long ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00`));
+
+/** 0 to 100: half for today's tasks, half for the four body-care goals. */
+function dayScore() {
+  const total = state.quests.length;
+  const done = state.quests.filter((q) => q.done).length;
+  const d = L.wellnessDay(state);
+  const met = ['water', 'sleep', 'workout', 'skin'].filter((k) => L.GOAL_MET[k](d)).length;
+  const parts = [met / 4];
+  if (total) parts.push(done / total);
+  return Math.round((100 * parts.reduce((a, b) => a + b, 0)) / parts.length);
+}
+
+let shownScore = 0;
+function renderHome() {
+  const score = dayScore();
+  const C = 2 * Math.PI * 52;
+  const ring = $('#dayRing');
+  ring.style.strokeDasharray = `${C}`;
+  ring.style.strokeDashoffset = `${C * (1 - score / 100)}`;
+  fx.countUp($('#dayPct'), shownScore, score, 800);
+  shownScore = score;
+  $('#dayRingWrap').setAttribute('aria-label', `Today's score: ${score} out of 100`);
+  $('#dayRingWrap').classList.toggle('is-full', score === 100);
+  const streak = streakNow();
+  $('#homeStreak').textContent = String(streak);
+  $('#homeXp').textContent = String(state.history[state.day]?.xp || 0);
+  const pending = state.quests.filter((q) => !q.done);
+  $('#homePending').textContent = String(pending.length);
+
+  const tick = $('#questTpl').content.querySelector('.quest__check');
+  $('#nextList').replaceChildren(
+    ...pending.slice(0, 4).map((q) => {
+      const cat = L.CATEGORIES[q.category];
+      const check = tick.cloneNode(true);
+      check.setAttribute('aria-label', `Complete task: ${q.name}`);
+      return h(
+        'li',
+        { class: 'next__item', 'data-id': q.id, style: `--c:${cat.color}` },
+        check,
+        h('div', { class: 'next__body' }, h('p', { class: 'next__name', text: q.name }), h('p', { class: 'next__meta', text: `${cat.label} · +${L.rewardFor(q, state.hero, streak).xp} XP` })),
+      );
+    }),
+  );
+  $('#nextEmpty').hidden = pending.length > 0;
+  $('#nextEmpty').textContent = state.quests.length ? 'Nothing pending. Nice work today.' : 'No tasks yet. Add one in Tasks.';
+
+  const active = state.goals.filter((g) => !g.doneAt);
+  $('#goalsPeek').replaceChildren(
+    ...active.slice(0, 3).map((g) => {
+      const pct = Math.round((g.progress / g.target) * 100);
+      return h(
+        'li',
+        { class: 'peek__goal', style: `--p:${pct}%` },
+        h('div', { class: 'peek__row' }, h('span', { text: g.title }), h('b', { text: `${g.progress}/${g.target}` })),
+        h('div', { class: 'goal__bar', 'aria-hidden': 'true' }, h('span')),
+      );
+    }),
+  );
+  $('#goalsPeekEmpty').hidden = active.length > 0;
+  $('#goalsPeekEmpty').textContent = state.goals.length ? 'Every goal reached. Set a new one.' : 'No goals yet. Set one for the weeks ahead.';
+
+  const entry = state.journal[state.day];
+  $('#journalPeek').replaceChildren(
+    ...(entry
+      ? [h('span', { class: `mood-dot mood--${entry.mood || 'none'}`, 'aria-hidden': 'true' }), h('span', { text: entry.text ? entry.text.slice(0, 140) + (entry.text.length > 140 ? '…' : '') : `Feeling ${MOOD_LABEL[entry.mood].toLowerCase()} today.` })]
+      : [h('span', { text: `You haven't written today. A few lines earn +${L.JOURNAL_XP} XP.` })]),
+  );
+  $('#journalPeekBtn').textContent = entry ? "Edit today's entry" : "Write today's entry";
+}
+
+$('#nextList').addEventListener('click', (e) => {
+  const btn = e.target.closest('.quest__check');
+  const li = btn?.closest('.next__item');
+  if (!li || btn.getAttribute('aria-disabled') === 'true') return;
+  completeFlow(li.dataset.id, btn, li);
+});
+
+/* goals */
+
+function goalItem(g) {
+  const pct = Math.round((g.progress / g.target) * 100);
+  const left = L.daysLeft(g, state.day);
+  const due = g.doneAt
+    ? `Reached ${fmtDay(g.doneAt)}`
+    : left == null
+      ? 'No deadline'
+      : left > 1
+        ? `${left} days left`
+        : left === 1
+          ? '1 day left'
+          : left === 0
+            ? 'Due today'
+            : `${-left} day${left === -1 ? '' : 's'} overdue`;
+  const unit = g.unit ? ` ${g.unit}` : '';
+  const late = !g.doneAt && left != null && left < 0;
+  return h(
+    'li',
+    { class: `goal${g.doneAt ? ' is-done' : ''}${late ? ' is-late' : ''}`, 'data-id': g.id, style: `--p:${pct}%` },
+    h('div', { class: 'goal__ring', 'aria-hidden': 'true' }, h('span', { text: `${pct}%` })),
+    h(
+      'div',
+      { class: 'goal__body' },
+      h('p', { class: 'goal__title', text: g.title }),
+      h('p', { class: 'goal__meta', text: `${g.progress} / ${g.target}${unit} · ${due}` }),
+      h('div', { class: 'goal__bar', role: 'progressbar', 'aria-label': g.title, 'aria-valuemin': '0', 'aria-valuemax': String(g.target), 'aria-valuenow': String(g.progress) }, h('span')),
+    ),
+    h(
+      'div',
+      { class: 'goal__tools' },
+      ...(g.doneAt
+        ? [h('span', { class: 'goal__badge' }, icon('i-check'), 'Done')]
+        : [
+            h('button', { class: 'icon-btn icon-btn--sm', type: 'button', 'data-act': 'minus', 'aria-label': `Take 1 off ${g.title}` }, icon('i-minus')),
+            h('button', { class: 'btn btn--soft btn--sm', type: 'button', 'data-act': 'plus', 'aria-label': `Add 1 to ${g.title}` }, icon('i-plus'), '1'),
+          ]),
+      h('button', { class: 'icon-btn icon-btn--sm goal__del', type: 'button', 'data-act': 'delete', 'aria-label': `Delete goal: ${g.title}` }, icon('i-trash')),
+    ),
+  );
+}
+
+function renderGoals({ focus = null, fresh = null } = {}) {
+  const order = [...state.goals.filter((g) => !g.doneAt), ...state.goals.filter((g) => g.doneAt)];
+  $('#goalList').replaceChildren(...order.map(goalItem));
+  $('#goalEmpty').hidden = state.goals.length > 0;
+  $('#goalDeadline').min = state.day;
+  if (fresh && !calm()) $(`.goal[data-id="${fresh}"]`)?.classList.add('is-new');
+  if (focus) {
+    const [id, act] = focus;
+    ($(`.goal[data-id="${id}"] [data-act="${act}"]`) || $(`.goal[data-id="${id}"] [data-act="delete"]`))?.focus();
+  }
+}
+
+$('#goalForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const res = L.addGoal(state, { title: $('#goalTitle').value, target: Number($('#goalTarget').value), unit: $('#goalUnit').value, deadline: $('#goalDeadline').value || null });
+  if (!res.ok) {
+    toast({ title: res.reason, kind: 'warn', icon: 'i-target', timeout: 3200 });
+    sound.play('error');
+    shake($('#goalForm'));
+    return;
+  }
+  save();
+  $('#goalTitle').value = '';
+  $('#goalUnit').value = '';
+  $('#goalDeadline').value = '';
+  $('#goalTarget').value = '10';
+  sound.play('add');
+  renderGoals({ fresh: res.goal.id });
+  renderHome();
+  announce(`Goal added: ${res.goal.title}.`);
+});
+
+$('#goalList').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-act]');
+  const li = btn?.closest('.goal');
+  const g = li && state.goals.find((x) => x.id === li.dataset.id);
+  if (!g) return;
+  const act = btn.dataset.act;
+  if (act === 'delete') {
+    const before = structuredClone(state);
+    L.removeGoal(state, g.id);
+    save();
+    renderGoals();
+    renderHome();
+    sound.play('click');
+    offerUndo(before, { title: 'Goal deleted', body: g.title, icon: 'i-trash' });
+    $('#goalTitle').focus();
+    return;
+  }
+  const r = btn.getBoundingClientRect();
+  const res = L.stepGoal(state, g.id, act === 'plus' ? 1 : -1);
+  if (!res) return;
+  save();
+  renderGoals({ focus: [g.id, act] });
+  renderHome();
+  if (!res.completed) {
+    sound.play(act === 'plus' ? 'add' : 'click');
+    if (act === 'plus') fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: GLOW, count: 10, speed: 3.5 });
+    announce(`${g.title}: ${g.progress} of ${g.target}.`);
+    return;
+  }
+  fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: GLOW, count: 40 });
+  fx.floatText(r.left + r.width / 2, r.top - 6, `+${L.GOAL_XP} XP`, 'xp');
+  sound.play('achievement');
+  toast({ title: 'Goal reached', body: `${g.title} · +${L.GOAL_XP} XP · +${L.GOAL_GOLD} gold`, icon: 'i-target', kind: 'ach' });
+  announce(`Goal reached: ${g.title}. Plus ${L.GOAL_XP} XP.`);
+  renderLevel();
+  renderGold();
+  renderStats();
+  renderHeatmap();
+  renderAchievements();
+  if (res.levels.length) setTimeout(() => showLevelUp(res.levels), 900);
+  res.unlocked.forEach((a, i) => setTimeout(() => achievementToast(a), 1300 + i * 700));
+});
+
+/* journal */
+
+let journalDirty = false;
+
+function buildMoods() {
+  $('#moods').append(
+    ...L.MOODS.map((m, i) =>
+      h('label', { class: `mood mood--${m}`, style: `--lv:${i}` }, h('input', { type: 'radio', name: 'mood', value: m }), h('span', { class: 'mood__dot', 'aria-hidden': 'true' }), h('span', { class: 'mood__label', text: MOOD_LABEL[m] })),
+    ),
+  );
+}
+
+/** Today's finished tasks, met habits and goal steps, in words. */
+function didToday() {
+  const out = state.quests.filter((q) => q.done).map((q) => q.name);
+  const d = L.wellnessDay(state);
+  if (d.water > 0) out.push(`Drank ${d.water} glass${d.water === 1 ? '' : 'es'} of water`);
+  if (d.sleep != null) out.push(`Slept ${fmtHours(d.sleep)}`);
+  if (d.workout > 0) out.push(`Worked out for ${d.workout} min`);
+  if (L.routineDone(d, 'am')) out.push('Morning skincare');
+  if (L.routineDone(d, 'pm')) out.push('Evening skincare');
+  for (const g of state.goals) {
+    const n = g.log[state.day];
+    if (n > 0) out.push(`${g.title}: +${n}${g.unit ? ` ${g.unit}` : ''}`);
+  }
+  return out;
+}
+
+function updateJournalCount() {
+  $('#journalCount').textContent = `${$('#journalText').value.length} / ${L.JOURNAL_MAX}`;
+}
+
+function renderJournal(reset = false) {
+  const entry = state.journal[state.day];
+  $('#entryTitle').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${state.day}T12:00:00`));
+  $('#entryState').textContent = entry ? 'Saved' : 'Not written yet';
+  if (reset || !journalDirty) {
+    $('#journalText').value = entry?.text || '';
+    $$('#moods input').forEach((r) => (r.checked = r.value === entry?.mood));
+    journalDirty = false;
+  }
+  updateJournalCount();
+  const did = didToday();
+  $('#didList').replaceChildren(
+    ...(did.length ? did.map((t) => h('li', {}, icon('i-check'), h('span', { text: t }))) : [h('li', { class: 'did__none', text: 'Nothing logged yet today. Finished tasks, habits and goal steps show up here.' })]),
+  );
+  $('#journalSave').textContent = entry ? 'Update entry' : `Save entry · +${L.JOURNAL_XP} XP`;
+
+  const days = Object.keys(state.journal)
+    .filter((k) => k !== state.day)
+    .sort()
+    .reverse();
+  $('#pastEmpty').hidden = days.length > 0;
+  $('#pastList').replaceChildren(
+    ...days.slice(0, 60).map((k) => {
+      const e = state.journal[k];
+      return h(
+        'li',
+        {},
+        h(
+          'details',
+          { class: 'past__item' },
+          h(
+            'summary',
+            {},
+            h('span', { class: `mood-dot mood--${e.mood || 'none'}`, 'aria-hidden': 'true' }),
+            h('span', { class: 'past__date', text: fmtDay(k, true) }),
+            h('span', { class: 'past__mood', text: e.mood ? MOOD_LABEL[e.mood] : '' }),
+            h('span', { class: 'past__count', text: e.did.length ? `${e.did.length} done` : '' }),
+          ),
+          e.text ? h('p', { class: 'past__text', text: e.text }) : null,
+          e.did.length ? h('ul', { class: 'past__did' }, ...e.did.map((t) => h('li', { text: t }))) : null,
+        ),
+      );
+    }),
+  );
+}
+
+$('#journalText').addEventListener('input', () => {
+  journalDirty = true;
+  updateJournalCount();
+});
+$('#moods').addEventListener('change', () => {
+  journalDirty = true;
+  sound.play('click');
+});
+$('#journalForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const res = L.saveJournal(state, { mood: $('#moods input:checked')?.value || null, text: $('#journalText').value, did: didToday() });
+  if (!res.ok) {
+    toast({ title: res.reason, kind: 'warn', icon: 'i-journal', timeout: 3000 });
+    sound.play('error');
+    shake($('#journalForm'));
+    return;
+  }
+  save();
+  journalDirty = false;
+  const r = $('#journalSave').getBoundingClientRect();
+  if (res.xp) {
+    fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: GLOW, count: 30 });
+    fx.floatText(r.left + r.width / 2, r.top - 6, `+${res.xp} XP`, 'xp');
+    sound.play('complete');
+  } else {
+    sound.play('add');
+  }
+  toast({ title: res.xp ? 'Entry saved' : 'Entry updated', body: res.xp ? `+${res.xp} XP for showing up for yourself.` : 'Your changes are saved.', icon: 'i-journal', kind: 'good' });
+  announce(res.xp ? `Journal entry saved. Plus ${res.xp} XP.` : 'Journal entry updated.');
+  renderLevel();
+  renderJournal(true);
+  renderHome();
+  renderStats();
+  renderHeatmap();
+  renderAchievements();
+  if (res.levels.length) setTimeout(() => showLevelUp(res.levels), 800);
+  res.unlocked.forEach((a, i) => setTimeout(() => achievementToast(a), 1200 + i * 700));
+});
+
+/* navigation */
+
+const TABS = ['home', 'tasks', 'goals', 'journal', 'you'];
+const TAB_ALIAS = { today: 'home', hero: 'you', glow: 'you', progress: 'you', quests: 'tasks' };
+
+function moveDockGlow() {
+  const b = $('.dock [aria-current="page"]');
+  const g = $('.dock__glow');
+  if (!b || !g) return;
+  g.style.width = `${b.offsetWidth}px`;
+  g.style.transform = `translateX(${b.offsetLeft}px)`;
+}
+
+/** Cards rise in one after another when a screen opens. */
+function stagger(view) {
+  if (!view || calm()) return;
+  const items = $$(':scope > *, :scope > .home-grid > *, :scope > .journal-grid > *, :scope > .progress-grid > *, :scope > .glow > *, :scope > .goal-list > *', view).filter(
+    (el) => !el.classList.contains('home-grid') && !el.classList.contains('journal-grid') && !el.classList.contains('progress-grid') && !el.classList.contains('glow') && !el.classList.contains('goal-list'),
+  );
+  items.slice(0, 18).forEach((el, i) => {
+    el.style.setProperty('--i', String(i));
+    el.classList.remove('rise-in');
+    void el.offsetWidth;
+    el.classList.add('rise-in');
+  });
+}
+
+function setTab(tab) {
+  tab = TAB_ALIAS[tab] || tab;
+  if (!TABS.includes(tab)) tab = 'home';
+  if (document.body.dataset.tab === tab) return;
+  document.body.dataset.tab = tab;
+  $$('.dock [data-tab]').forEach((b) => {
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  moveDockGlow();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (tab === 'you') renderGlow();
+  if (tab === 'journal') renderJournal();
+  if (tab === 'goals') renderGoals();
+  if (tab === 'home') renderHome();
+  stagger($(`#${tab}`));
+}
+$$('.dock [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$$('[data-go]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.go)));
+$('#miniMe').addEventListener('click', () => setTab('you'));
+window.addEventListener('resize', moveDockGlow);
+document.fonts?.ready.then(moveDockGlow);
+
+/* tasks: pending, done or all */
+let status = 'pending';
+$('#statusSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-status]');
+  if (!b) return;
+  status = b.dataset.status;
+  $$('#statusSeg [data-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderQuests();
+});
+
 /* ---------- start ---------- */
 
+buildMoods();
 buildRadar();
 renderAddForm();
 renderHeader();
@@ -1935,7 +2318,12 @@ renderStats();
 renderHeatmap();
 renderAchievements();
 renderBody();
+renderGoals();
+renderJournal(true);
+renderHome();
+moveDockGlow();
 document.body.classList.add('is-ready');
+stagger($('#home'));
 
 if (loaded.migrated) {
   save();

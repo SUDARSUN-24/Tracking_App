@@ -10,11 +10,11 @@ export const STAT_LABEL = {
 };
 
 export const CATEGORIES = {
-  study: { label: 'Study', stat: 'mind', color: '#4f6bed' },
-  workout: { label: 'Workout', stat: 'strength', color: '#e5484d' },
-  skill: { label: 'Skill', stat: 'discipline', color: '#d97706' },
-  read: { label: 'Read', stat: 'clarity', color: '#0d9488' },
-  health: { label: 'Health', stat: 'vitality', color: '#16a34a' },
+  study: { label: 'Study', stat: 'mind', color: '#818cf8' },
+  workout: { label: 'Workout', stat: 'strength', color: '#fb7185' },
+  skill: { label: 'Skill', stat: 'discipline', color: '#fbbf24' },
+  read: { label: 'Read', stat: 'clarity', color: '#2dd4bf' },
+  health: { label: 'Health', stat: 'vitality', color: '#4ade80' },
 };
 
 export const CLASSES = {
@@ -139,7 +139,8 @@ export const ACHIEVEMENTS = [
   { id: 'balanced', name: 'Well Rounded', desc: 'Get every stat to 10', test: (s) => STATS.every((k) => s.stats[k] >= 10) },
   { id: 'early', name: 'Early Bird', desc: 'Complete a quest before 8 a.m.', test: (s) => s.counters.early >= 1 },
   { id: 'owl', name: 'Night Owl', desc: 'Complete a quest after 10 p.m.', test: (s) => s.counters.late >= 1 },
-  { id: 'shopper', name: 'Treat Yourself', desc: 'Buy something in the shop', test: (s) => s.counters.bought >= 1 },
+  { id: 'goal1', name: 'Goal Getter', desc: 'Reach one of your goals', test: (s) => s.counters.goals >= 1 },
+  { id: 'journal7', name: 'Reflective', desc: 'Write in your journal on 7 days', test: (s) => s.counters.journal >= 7 },
   { id: 'hydrated', name: 'Hydrated', desc: 'Reach your water goal on 7 days', test: (s) => wellnessCount(s, GOAL_MET.water) >= 7 },
   { id: 'rested', name: 'Well Rested', desc: 'Sleep 7 hours or more on 7 nights', test: (s) => wellnessCount(s, GOAL_MET.sleep) >= 7 },
   { id: 'glow', name: 'Glow Getter', desc: 'Do your morning and evening skincare on 14 days', test: (s) => wellnessCount(s, GOAL_MET.skin) >= 14 },
@@ -239,11 +240,14 @@ export function defaultState(today = dayKey()) {
     })),
     nextId: STARTER.length + 1,
     history: {},
-    counters: { completed: 0, hard: 0, perfect: 0, bought: 0, early: 0, late: 0 },
+    counters: { completed: 0, hard: 0, perfect: 0, bought: 0, early: 0, late: 0, goals: 0, journal: 0 },
     achievements: {},
     owned: [],
     bestStreak: 0,
     wellness: { start: null, days: {} },
+    goals: [],
+    nextGoalId: 1,
+    journal: {},
     settings: { sound: true, portrait: 'photo' },
   };
 }
@@ -253,6 +257,15 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 const int = (v, min = 0, fallback = 0) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : fallback);
 const cleanText = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+/** Like cleanText, but keeps line breaks (at most one blank line in a row). */
+const cleanLines = (v, max) =>
+  String(v ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max);
 
 function cleanQuest(q, i) {
   if (!q || typeof q !== 'object') return null;
@@ -331,6 +344,22 @@ export function normalize(raw, today = dayKey()) {
     const first = Object.keys(s.wellness.days).sort()[0] || null;
     s.wellness.start = typeof w.start === 'string' && DAY.test(w.start) ? w.start : first;
     if (first && s.wellness.start > first) s.wellness.start = first;
+  }
+  if (Array.isArray(raw.goals)) {
+    const seen = new Set();
+    s.goals = raw.goals
+      .slice(0, GOAL_MAX)
+      .map(cleanGoal)
+      .filter((g) => g && !seen.has(g.id) && seen.add(g.id));
+  }
+  const maxGoal = Math.max(0, ...s.goals.map((g) => Number(g.id.slice(1))));
+  s.nextGoalId = Math.max(int(raw.nextGoalId, 1, 1), maxGoal + 1);
+  if (raw.journal && typeof raw.journal === 'object') {
+    const keys = Object.keys(raw.journal).filter((k) => DAY.test(k)).sort().slice(-JOURNAL_KEEP);
+    for (const k of keys) {
+      const e = cleanEntry(raw.journal[k]);
+      if (e) s.journal[k] = e;
+    }
   }
   s.achievements = {};
   if (raw.achievements && typeof raw.achievements === 'object') {
@@ -497,6 +526,124 @@ export function removeQuest(s, id) {
   if (i < 0) return false;
   s.quests.splice(i, 1);
   return true;
+}
+
+/* ---------- goals ---------- */
+
+export const GOAL_MAX = 20;
+export const GOAL_TITLE_MAX = 60;
+export const GOAL_UNIT_MAX = 16;
+export const GOAL_TARGET_MAX = 10000;
+export const GOAL_XP = 100;
+export const GOAL_GOLD = 30;
+
+function cleanGoal(g, i) {
+  if (!g || typeof g !== 'object') return null;
+  const title = cleanText(g.title, GOAL_TITLE_MAX);
+  if (!title) return null;
+  const target = Math.min(GOAL_TARGET_MAX, int(g.target, 1, 1));
+  const log = {};
+  if (g.log && typeof g.log === 'object') {
+    for (const k of Object.keys(g.log).filter((x) => DAY.test(x)).sort().slice(-60)) {
+      const n = Math.trunc(Number(g.log[k]));
+      if (Number.isFinite(n) && n) log[k] = Math.max(-GOAL_TARGET_MAX, Math.min(GOAL_TARGET_MAX, n));
+    }
+  }
+  return {
+    id: typeof g.id === 'string' && /^g\d+$/.test(g.id) ? g.id : `g${1000 + i}`,
+    title,
+    unit: cleanText(g.unit, GOAL_UNIT_MAX),
+    target,
+    progress: Math.min(target, int(g.progress)),
+    deadline: typeof g.deadline === 'string' && DAY.test(g.deadline) ? g.deadline : null,
+    created: typeof g.created === 'string' && DAY.test(g.created) ? g.created : null,
+    doneAt: typeof g.doneAt === 'string' && DAY.test(g.doneAt) ? g.doneAt : null,
+    log,
+  };
+}
+
+export function addGoal(s, fields, today = s.day) {
+  const title = cleanText(fields.title, GOAL_TITLE_MAX);
+  if (!title) return { ok: false, reason: 'Give the goal a name first.' };
+  const target = Number(fields.target);
+  if (!Number.isInteger(target) || target < 1 || target > GOAL_TARGET_MAX) return { ok: false, reason: `The target must be a whole number from 1 to ${GOAL_TARGET_MAX}.` };
+  if (s.goals.length >= GOAL_MAX) return { ok: false, reason: `You can have up to ${GOAL_MAX} goals.` };
+  const deadline = typeof fields.deadline === 'string' && DAY.test(fields.deadline) ? fields.deadline : null;
+  if (deadline && deadline < today) return { ok: false, reason: 'The deadline is already in the past.' };
+  const goal = { id: `g${s.nextGoalId}`, title, unit: cleanText(fields.unit, GOAL_UNIT_MAX), target, progress: 0, deadline, created: today, doneAt: null, log: {} };
+  s.nextGoalId += 1;
+  s.goals.unshift(goal);
+  return { ok: true, goal };
+}
+
+/** Moves a goal forward (or back) by `delta`. Reaching the target pays GOAL_XP and GOAL_GOLD, once. */
+export function stepGoal(s, id, delta, today = s.day) {
+  const g = s.goals.find((x) => x.id === id);
+  if (!g || g.doneAt || !Number.isInteger(delta) || !delta) return null;
+  const before = g.progress;
+  g.progress = Math.max(0, Math.min(g.target, g.progress + delta));
+  const moved = g.progress - before;
+  if (!moved) return null;
+  g.log[today] = (g.log[today] || 0) + moved;
+  if (!g.log[today]) delete g.log[today];
+  const out = { goal: g, moved, completed: false, levels: [], unlocked: [] };
+  if (g.progress >= g.target) {
+    g.doneAt = today;
+    out.completed = true;
+    s.counters.goals += 1;
+    s.gold += GOAL_GOLD;
+    out.levels = gainXp(s, GOAL_XP);
+    const day = (s.history[today] ||= { xp: 0, done: 0 });
+    day.xp += GOAL_XP;
+    out.unlocked = unlockAchievements(s, today);
+  }
+  return out;
+}
+
+export function removeGoal(s, id) {
+  const i = s.goals.findIndex((x) => x.id === id);
+  if (i < 0) return false;
+  s.goals.splice(i, 1);
+  return true;
+}
+
+/** Days left until a goal's deadline (0 on the day itself, negative once it has passed), or null. */
+export const daysLeft = (g, today) => (g.deadline ? daysBetween(today, g.deadline) : null);
+
+/* ---------- journal ---------- */
+
+export const MOODS = ['rough', 'low', 'okay', 'good', 'great'];
+export const JOURNAL_MAX = 2000;
+export const JOURNAL_KEEP = 400;
+export const JOURNAL_XP = 15;
+
+function cleanEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const mood = MOODS.includes(e.mood) ? e.mood : null;
+  const text = cleanLines(e.text, JOURNAL_MAX);
+  const did = Array.isArray(e.did) ? e.did.slice(0, 40).map((x) => cleanText(x, 90)).filter(Boolean) : [];
+  if (!mood && !text) return null;
+  return { mood, text, did, ...(e.rewarded ? { rewarded: true } : {}) };
+}
+
+/** Saves today's entry. The first entry of a day pays JOURNAL_XP. An empty entry is refused. */
+export function saveJournal(s, fields, today = s.day) {
+  const entry = cleanEntry({ ...fields, rewarded: s.journal[today]?.rewarded });
+  if (!entry) return { ok: false, reason: 'Pick a mood or write a line first.' };
+  const out = { ok: true, entry, xp: 0, levels: [], unlocked: [] };
+  if (!entry.rewarded) {
+    entry.rewarded = true;
+    out.xp = JOURNAL_XP;
+    s.counters.journal += 1;
+    out.levels = gainXp(s, JOURNAL_XP);
+    const day = (s.history[today] ||= { xp: 0, done: 0 });
+    day.xp += JOURNAL_XP;
+  }
+  s.journal[today] = entry;
+  const keys = Object.keys(s.journal).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - JOURNAL_KEEP))) delete s.journal[k];
+  out.unlocked = unlockAchievements(s, today);
+  return out;
 }
 
 export function buyItem(s, id) {

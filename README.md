@@ -1,6 +1,6 @@
 # LevelUp Daily
 
-**A habit tracker that plays like an RPG.** Your real-life habits are quests. Finish one and you earn XP and gold, level up, keep a streak going and unlock achievements. Take one photo of your face and the app shows what your water, sleep, workouts and skincare do to it over the weeks.
+**A habit tracker that plays like an RPG.** Your real-life habits are tasks. Finish one and you earn XP and gold, level up, keep a streak going and unlock achievements. Take one photo of your face and the app shows what your water, sleep, workouts and skincare do to it over the weeks.
 
 **Live:** https://sudarsun-24.github.io/Tracking_App/
 
@@ -8,7 +8,11 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 
 ## What it does
 
-- **A clean, light design.** Three screens (Today, Glow-up and Progress), with your profile beside them on a computer and as its own tab on a phone. White cards, the Inter typeface and one indigo accent. Quests are a simple list, and the add-quest options only appear while you type.
+- **A black, glowing design.** Five screens in a floating dock at the bottom: Home, Tasks, Goals, Journal and You. Dark glass cards over a slow aurora, glowing violet and cyan accents, gradient headings in Space Grotesk, and cards that rise in one after another when a screen opens. No cartoons.
+- **Home.** A greeting, a day score ring (half your tasks, half your four body-care habits), your level, streak and XP today, the next four pending tasks to tick off right there, your daily habits, and a peek at your goals and today's journal entry.
+- **Tasks.** Switch between Pending, Done and All, each with a count, and filter by category. The add-task options only appear while you type.
+- **Goals.** Bigger targets with a number, a unit and an optional deadline ("Read 12 books", "Run 100 km by 31 December"). Step them up or down; each shows a progress ring, a bar and the days left, or how overdue it is. Reaching one pays 100 XP and 30 gold.
+- **Journal.** Pick how the day felt (Rough to Great), see a list of what you did today (finished tasks, habits and goal steps, filled in for you), and write a few lines. The first entry each day pays 15 XP. Past entries open and close below.
 - **Your profile.** Pick a name and a class. Your photo is your profile picture, or your initial until you take one.
 - **Your photo.** A short camera scan picks the sharpest straight-on frame with your eyes open and crops a level portrait. It also traces your face, jaw, eyes, brows, lips and nose (straightened in 3D and averaged over about 50 frames) so the drawn hero can match you too. It runs entirely in the browser with Google's MediaPipe Face Landmarker. The photo (about 40 KB) is saved only in this browser, is never uploaded, and can be deleted with one button.
 - **Body care.** Log water (8 glasses), last night's sleep (7 h or more), workout minutes (30) and a morning and evening skincare routine. Each goal pays XP and gold once a day and keeps your streak alive.
@@ -19,7 +23,7 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 - **Levels and stats.** XP fills the level bar (level 1 needs 100 XP, each level 20 more). Each category trains one of five stats, shown on a radar chart.
 - **Class perk.** Your class earns +20% XP on its own quest type (a Warrior on Workout quests, a Scholar on Study, and so on).
 - **Streaks.** Each day in a row with at least one quest done adds +2% XP, up to +20%. Finish every quest in a day (three or more) for a Perfect Day bonus of 25 gold.
-- **19 achievements**, an activity heatmap for the last 17 weeks, and a level-up screen with confetti.
+- **20 achievements** (including reaching a goal and journaling on 7 days), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
 - **A new day starts at midnight.** Daily quests come back, finished one-time quests are cleared, and body-care goals start fresh.
 - **Backups.** Save your progress as a file and load it on another device.
 
@@ -36,9 +40,10 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 
 ## Quality
 
-- **28 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, the shop, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
-- **56 browser checks** run with Playwright. They cover:
-  - creating a hero, completing quests, undo and levelling up;
+- **31 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
+- **71 browser checks** run with Playwright. They cover:
+  - creating a hero, completing tasks, undo and levelling up;
+  - the dock, the Pending / Done / All switch, goals (adding, stepping, reaching, deleting and undo) and the journal (saving, updating and reloading);
   - the new-day reset;
   - body-care logging, the guided workout, and the camera scan with a test camera;
   - taking, showing, previewing, switching and deleting the photo;
@@ -62,8 +67,8 @@ Or open the folder with any static file server. (Opening `index.html` straight f
 
 ## Keyboard
 
-- <kbd>N</kbd>: add a quest
-- <kbd>Ctrl</kbd> + <kbd>Z</kbd>: undo the last quest, deletion or backup load
+- <kbd>N</kbd>: add a task
+- <kbd>Ctrl</kbd> + <kbd>Z</kbd>: undo the last task, deletion or backup load
 - <kbd>Esc</kbd>: close a dialog
 
 ## Files
@@ -75,7 +80,7 @@ js/logic.js            game rules (no DOM, unit-tested)
 js/avatar.js           drawn SVG portrait (no longer shown on the main screens)
 js/scan.js             face scan: 3D-straightened outlines and colours
 js/photo.js            your photo: capture, storage, habit warp and retouch
-js/fx.js               particles, floating text, flying coins, sound
+js/fx.js               glowing particles, floating text, sound
 js/app.js              rendering and interaction
 sw.js                  offline cache
 tests/logic.test.js    unit tests

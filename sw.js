@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached on install; later visits show the cached copy and refresh it in the background.
-const CACHE = 'levelup-daily-v3.1.0';
+const CACHE = 'levelup-daily-v4.0.0';
 const SHELL = [
   './',
   'index.html',
