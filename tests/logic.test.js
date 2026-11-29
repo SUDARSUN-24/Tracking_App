@@ -253,3 +253,81 @@ test('titles follow level', () => {
   assert.equal(L.titleFor(12), 'Champion');
   assert.equal(L.titleFor(99), 'Mythic');
 });
+
+/* ---------- body care ---------- */
+
+test('water goal pays once a day and counts for the streak', () => {
+  const s = fresh();
+  const gold = s.gold;
+  let r = L.logWellness(s, { water: 7 }, at('2026-11-29T12:00:00'));
+  assert.equal(r.rewards.length, 0);
+  r = L.logWellness(s, { water: 8 }, at('2026-11-29T13:00:00'));
+  assert.deepEqual(r.rewards.map((x) => x.goal), ['water']);
+  assert.equal(s.gold, gold + 5);
+  assert.equal(s.stats.vitality, 1);
+  assert.equal(r.streak, 1);
+  // going down and back up does not pay twice
+  L.logWellness(s, { water: 7 }, at('2026-11-29T14:00:00'));
+  r = L.logWellness(s, { water: 8 }, at('2026-11-29T15:00:00'));
+  assert.equal(r.rewards.length, 0);
+  assert.equal(s.gold, gold + 5);
+});
+
+test('sleep, workout and the full skincare routine each pay', () => {
+  const s = fresh();
+  const now = at('2026-11-29T21:00:00');
+  assert.equal(L.logWellness(s, { sleep: 6.5 }, now).rewards.length, 0);
+  assert.equal(L.logWellness(s, { sleep: 7 }, now).rewards[0].goal, 'sleep');
+  assert.equal(L.logWellness(s, { workout: 30 }, now).rewards[0].goal, 'workout');
+  assert.equal(L.logWellness(s, { steps: ['am-cleanse', 'am-moist', 'am-spf'] }, now).rewards.length, 0);
+  const r = L.logWellness(s, { steps: ['am-cleanse', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-moist', 'bogus'] }, now);
+  assert.equal(r.rewards[0].goal, 'skin');
+  assert.deepEqual(L.wellnessDay(s, '2026-11-29').steps.length, 5);
+  assert.equal(s.stats.strength, 1);
+  assert.equal(s.stats.clarity, 1);
+});
+
+test('conditions build over weeks and fade when habits stop', () => {
+  const s = fresh('2026-11-01');
+  const empty = L.conditions(s, '2026-11-01');
+  assert.deepEqual({ fitness: empty.fitness, skin: empty.skin, rest: empty.rest, hydration: empty.hydration }, L.BASELINE);
+  for (let i = 0; i < 28; i += 1) {
+    const day = L.addDays('2026-11-01', i);
+    L.logWellness(s, { water: 8, sleep: 8, workout: 30, steps: ['am-cleanse', 'am-moist', 'am-spf', 'pm-cleanse', 'pm-moist'] }, at(`${day}T21:00:00`));
+  }
+  const c = L.conditions(s, '2026-11-28');
+  assert.equal(c.fitness, 1);
+  assert.equal(c.skin, 1);
+  assert.equal(c.rest, 1);
+  assert.equal(c.hydration, 1);
+  assert.equal(c.day, 28);
+  assert.equal(L.habitStreak(s, (d) => d.water >= 8, '2026-11-28'), 28);
+  const later = L.conditions(s, '2026-12-20');
+  assert.ok(later.fitness < 0.5 && later.hydration === 0);
+  for (const id of ['hydrated', 'rested', 'glow', 'chiselled']) assert.ok(s.achievements[id], id);
+});
+
+test('face shapes, scans and classification', () => {
+  const oval = L.faceParams({ faceShape: 'oval', face: null });
+  assert.equal(L.classifyFace(oval), 'oval');
+  for (const shape of ['round', 'square', 'heart', 'long']) assert.equal(L.classifyFace(L.faceParams({ faceShape: shape, face: null })), shape);
+  const scanned = L.faceParams({ faceShape: 'round', face: { length: 1.45, jaw: 0.7 } });
+  assert.equal(scanned.length, 1.45);
+  assert.equal(scanned.chin, 0.36); // default, not the round preset
+  assert.equal(L.classifyFace(scanned), 'long');
+});
+
+test('normalize keeps a clean face scan and wellness log', () => {
+  const s = fresh();
+  s.hero.face = { length: 9, jaw: 0.8, junk: 'x' };
+  s.hero.eyeColor = 'not-a-colour';
+  s.hero.hairStyle = 'spiky';
+  s.wellness.days['2026-11-28'] = { water: 99, sleep: '7.3', workout: -5, steps: ['am-spf', 'nope'], awarded: ['water', 'gold'] };
+  const n = L.normalize(JSON.parse(JSON.stringify(s)), '2026-11-29');
+  assert.ok(n.hero.face.length <= 1.5);
+  assert.equal(n.hero.face.junk, undefined);
+  assert.match(n.hero.eyeColor, /^#[0-9a-f]{6}$/i);
+  assert.equal(n.hero.hairStyle, 'curly');
+  assert.deepEqual(n.wellness.days['2026-11-28'], { water: 20, sleep: 7.5, workout: 0, steps: ['am-spf'], awarded: ['water'] });
+  assert.equal(n.wellness.start, '2026-11-28');
+});

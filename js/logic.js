@@ -32,8 +32,54 @@ export const DIFFICULTY = {
   hard: { label: 'Hard', xp: 50, gold: 20, points: 3 },
 };
 
-export const HAIR_STYLES = ['short', 'spiky', 'long', 'bun', 'buzz'];
-export const EYES = ['round', 'happy', 'sharp'];
+export const HAIR_STYLES = ['short', 'sidepart', 'curly', 'long', 'bun', 'buzz', 'bald'];
+export const FACIAL_HAIR = ['none', 'stubble', 'mustache', 'beard'];
+export const FACE_SHAPES = ['oval', 'round', 'square', 'heart', 'long'];
+
+/**
+ * Face measurements, as fractions of the face width at the cheekbones: [min, max, default].
+ * A camera scan fills these in; without one, the face-shape preset is used.
+ */
+export const FACE_KEYS = {
+  length: [1.02, 1.5, 1.2], // upper forehead to chin
+  jaw: [0.6, 0.96, 0.78], // width at the jaw angles
+  chin: [0.22, 0.52, 0.36], // width of the chin
+  eyeSize: [0.14, 0.25, 0.19], // eye width
+  eyeOpen: [0.2, 0.5, 0.34], // eye height / eye width
+  eyeGap: [0.18, 0.34, 0.25], // gap between the inner eye corners
+  tilt: [-0.12, 0.16, 0.03], // outer eye corner higher (+) or lower (-)
+  nose: [0.18, 0.34, 0.25], // nose width
+  mouth: [0.28, 0.5, 0.37], // mouth width
+  lips: [0.08, 0.22, 0.14], // lip height
+  brow: [0.06, 0.2, 0.12], // brow to eye
+};
+export const FACE_PRESETS = {
+  oval: {},
+  round: { length: 1.1, jaw: 0.86, chin: 0.44 },
+  square: { length: 1.16, jaw: 0.92, chin: 0.46 },
+  heart: { length: 1.2, jaw: 0.68, chin: 0.26 },
+  long: { length: 1.4, jaw: 0.76, chin: 0.34 },
+};
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** Every face measurement the portrait needs: defaults, then the face-shape preset, then the scan. */
+export function faceParams(hero) {
+  const out = {};
+  for (const [k, [, , d]] of Object.entries(FACE_KEYS)) out[k] = d;
+  if (!hero.face) Object.assign(out, FACE_PRESETS[hero.faceShape] || {});
+  if (hero.face) for (const k of Object.keys(FACE_KEYS)) if (Number.isFinite(hero.face[k])) out[k] = hero.face[k];
+  return out;
+}
+
+/** The nearest everyday face-shape name for a set of measurements. */
+export function classifyFace(f) {
+  if (f.length >= 1.33) return 'long';
+  if (f.jaw >= 0.88 && f.length < 1.24) return 'square';
+  if (f.jaw <= 0.71 || f.chin <= 0.28) return 'heart';
+  if (f.length <= 1.13) return 'round';
+  return 'oval';
+}
 
 export const PERFECT_DAY_GOLD = 25;
 export const MIN_QUESTS_FOR_PERFECT = 3;
@@ -93,7 +139,15 @@ export const ACHIEVEMENTS = [
   { id: 'early', name: 'Early Bird', desc: 'Complete a quest before 8 a.m.', test: (s) => s.counters.early >= 1 },
   { id: 'owl', name: 'Night Owl', desc: 'Complete a quest after 10 p.m.', test: (s) => s.counters.late >= 1 },
   { id: 'shopper', name: 'Treat Yourself', desc: 'Buy something in the shop', test: (s) => s.counters.bought >= 1 },
+  { id: 'hydrated', name: 'Hydrated', desc: 'Reach your water goal on 7 days', test: (s) => wellnessCount(s, GOAL_MET.water) >= 7 },
+  { id: 'rested', name: 'Well Rested', desc: 'Sleep 7 hours or more on 7 nights', test: (s) => wellnessCount(s, GOAL_MET.sleep) >= 7 },
+  { id: 'glow', name: 'Glow Getter', desc: 'Do your morning and evening skincare on 14 days', test: (s) => wellnessCount(s, GOAL_MET.skin) >= 14 },
+  { id: 'chiselled', name: 'Chiselled', desc: 'Work out on 16 days', test: (s) => wellnessCount(s, (d) => d.workout >= WORKOUT_DAY_MIN) >= 16 },
 ];
+
+function wellnessCount(s, fn) {
+  return Object.values(s.wellness?.days || {}).filter(fn).length;
+}
 
 /* ---------- dates (local time) ---------- */
 
@@ -143,7 +197,7 @@ const STARTER = [
   ['Workout or a brisk walk', 'workout', 'normal'],
   ['Practise a skill for 20 minutes', 'skill', 'easy'],
   ['Read 15 pages', 'read', 'easy'],
-  ['Drink 8 glasses of water', 'health', 'easy'],
+  ['Stretch for 10 minutes', 'health', 'easy'],
 ];
 
 export function defaultState(today = dayKey()) {
@@ -159,7 +213,10 @@ export function defaultState(today = dayKey()) {
       hairStyle: 'short',
       hairColor: '#2b2236',
       outfit: '#6d5dfc',
-      eyes: 'round',
+      eyeColor: '#5b3a24',
+      facialHair: 'none',
+      faceShape: 'oval',
+      face: null,
       accessory: 'none',
       backdrop: 'night',
       pet: 'none',
@@ -185,6 +242,7 @@ export function defaultState(today = dayKey()) {
     achievements: {},
     owned: [],
     bestStreak: 0,
+    wellness: { start: null, days: {} },
     settings: { sound: true },
   };
 }
@@ -226,9 +284,11 @@ export function normalize(raw, today = dayKey()) {
   const h = raw.hero || {};
   s.hero.name = cleanText(h.name, HERO_NAME_MAX) || base.hero.name;
   s.hero.cls = pick(h.cls, Object.keys(CLASSES), base.hero.cls);
-  for (const k of ['skin', 'hairColor', 'outfit']) if (HEX.test(h[k])) s.hero[k] = h[k];
-  s.hero.hairStyle = pick(h.hairStyle, HAIR_STYLES, base.hero.hairStyle);
-  s.hero.eyes = pick(h.eyes, EYES, base.hero.eyes);
+  for (const k of ['skin', 'hairColor', 'outfit', 'eyeColor']) if (HEX.test(h[k])) s.hero[k] = h[k];
+  s.hero.hairStyle = pick(h.hairStyle === 'spiky' ? 'curly' : h.hairStyle, HAIR_STYLES, base.hero.hairStyle);
+  s.hero.facialHair = pick(h.facialHair, FACIAL_HAIR, 'none');
+  s.hero.faceShape = pick(h.faceShape, FACE_SHAPES, 'oval');
+  s.hero.face = cleanFace(h.face);
   for (const kind of Object.keys(FREE_ITEMS)) {
     const id = h[kind];
     const valid = SHOP.some((i) => i.id === id && i.kind === kind) && s.owned.includes(id);
@@ -259,6 +319,16 @@ export function normalize(raw, today = dayKey()) {
     for (const [k, v] of Object.entries(raw.history)) {
       if (DAY.test(k) && v && typeof v === 'object') s.history[k] = { xp: int(v.xp), done: int(v.done), ...(v.perfect ? { perfect: true } : {}) };
     }
+  }
+  s.wellness = { start: null, days: {} };
+  const w = raw.wellness;
+  if (w && typeof w === 'object') {
+    if (w.days && typeof w.days === 'object') {
+      for (const [k, d] of Object.entries(w.days)) if (DAY.test(k) && d && typeof d === 'object') s.wellness.days[k] = cleanWellnessDay(d);
+    }
+    const first = Object.keys(s.wellness.days).sort()[0] || null;
+    s.wellness.start = typeof w.start === 'string' && DAY.test(w.start) ? w.start : first;
+    if (first && s.wellness.start > first) s.wellness.start = first;
   }
   s.achievements = {};
   if (raw.achievements && typeof raw.achievements === 'object') {
@@ -447,3 +517,155 @@ export function equip(s, kind, id) {
   s.hero[kind] = id;
   return true;
 }
+
+/* ---------- face scan values ---------- */
+
+function cleanFace(f) {
+  if (!f || typeof f !== 'object') return null;
+  const out = {};
+  for (const [k, [lo, hi]] of Object.entries(FACE_KEYS)) {
+    const v = Number(f[k]);
+    if (f[k] != null && Number.isFinite(v)) out[k] = clamp(v, lo, hi);
+  }
+  if (!Object.keys(out).length) return null;
+  if (typeof f.scannedAt === 'string' && DAY.test(f.scannedAt)) out.scannedAt = f.scannedAt;
+  return out;
+}
+
+/** Turns raw scan measurements into a clean hero.face (clamped to human ranges). */
+export const faceFromScan = (m, today) => cleanFace({ ...m, scannedAt: today });
+
+/* ---------- body care: water, sleep, workout, skincare ---------- */
+
+export const WELLNESS_GOALS = { water: 8, sleep: 7, workout: 30 };
+export const WORKOUT_DAY_MIN = 20; // minutes that count as a workout day for the avatar
+export const SKIN_ROUTINE = {
+  am: [
+    { id: 'am-cleanse', label: 'Gentle cleanser', tip: 'Lukewarm water, 30 to 60 seconds. Hot water dries skin out.' },
+    { id: 'am-moist', label: 'Moisturiser', tip: 'On slightly damp skin, to lock the water in.' },
+    { id: 'am-spf', label: 'Sunscreen SPF 30+', tip: 'Two finger-lengths for face and neck, even on cloudy days. It is the biggest anti-ageing step.' },
+  ],
+  pm: [
+    { id: 'pm-cleanse', label: 'Cleanse off the day', tip: 'Wash off sunscreen, sweat and oil before bed.' },
+    { id: 'pm-moist', label: 'Moisturiser', tip: 'Skin repairs itself overnight; help it with a simple cream.' },
+  ],
+};
+const STEP_IDS = [...SKIN_ROUTINE.am, ...SKIN_ROUTINE.pm].map((x) => x.id);
+
+export const WELLNESS_REWARDS = {
+  water: { xp: 15, gold: 5, stat: 'vitality', label: 'Water goal reached' },
+  sleep: { xp: 20, gold: 5, stat: 'vitality', label: 'Slept 7 hours or more' },
+  workout: { xp: 25, gold: 8, stat: 'strength', label: '30-minute workout done' },
+  skin: { xp: 15, gold: 5, stat: 'clarity', label: 'Morning and evening skincare done' },
+};
+export const GOAL_MET = {
+  water: (d) => d.water >= WELLNESS_GOALS.water,
+  sleep: (d) => d.sleep != null && d.sleep >= WELLNESS_GOALS.sleep,
+  workout: (d) => d.workout >= WELLNESS_GOALS.workout,
+  skin: (d) => routineDone(d, 'am') && routineDone(d, 'pm'),
+};
+
+export const routineDone = (d, part) => SKIN_ROUTINE[part].every((x) => d.steps.includes(x.id));
+
+const emptyWellnessDay = () => ({ water: 0, sleep: null, workout: 0, steps: [], awarded: [] });
+
+function cleanWellnessDay(d) {
+  const sleep = Number(d.sleep);
+  return {
+    water: clamp(int(d.water), 0, 20),
+    sleep: d.sleep == null || d.sleep === '' || !Number.isFinite(sleep) ? null : clamp(Math.round(sleep * 2) / 2, 0, 14),
+    workout: clamp(int(d.workout), 0, 300),
+    steps: Array.isArray(d.steps) ? STEP_IDS.filter((id) => d.steps.includes(id)) : [],
+    awarded: Array.isArray(d.awarded) ? Object.keys(WELLNESS_REWARDS).filter((g) => d.awarded.includes(g)) : [],
+  };
+}
+
+export function wellnessDay(s, day = s.day) {
+  const d = s.wellness.days[day];
+  return d ? structuredClone(d) : emptyWellnessDay();
+}
+
+/**
+ * Updates today's water / sleep / workout / skincare steps. Each goal pays XP and gold once a day,
+ * and counts as activity for the streak. patch: { water?, sleep?, workout?, steps? }. Mutates s.
+ */
+export function logWellness(s, patch, now = new Date()) {
+  const today = dayKey(now);
+  rollover(s, today);
+  const d = cleanWellnessDay({ ...emptyWellnessDay(), ...s.wellness.days[today], ...patch });
+  s.wellness.days[today] = d;
+  if (!s.wellness.start || s.wellness.start > today) s.wellness.start = today;
+
+  const streakBefore = computeStreak(s.history, today);
+  const rewards = [];
+  const levels = [];
+  for (const goal of Object.keys(WELLNESS_REWARDS)) {
+    if (!GOAL_MET[goal](d) || d.awarded.includes(goal)) continue;
+    d.awarded.push(goal);
+    const r = WELLNESS_REWARDS[goal];
+    const xp = Math.round(r.xp * (1 + streakBonus(streakBefore)));
+    s.gold += r.gold;
+    s.stats[r.stat] += 1;
+    const h = (s.history[today] ||= { xp: 0, done: 0 });
+    h.xp += xp;
+    h.done += 1;
+    levels.push(...gainXp(s, xp));
+    rewards.push({ goal, xp, gold: r.gold, label: r.label });
+  }
+  const streak = computeStreak(s.history, today);
+  s.bestStreak = Math.max(s.bestStreak, streak);
+  return { day: d, rewards, levels, streak, streakUp: streak > streakBefore, unlocked: unlockAchievements(s, today) };
+}
+
+export function daysBetween(a, b) {
+  const t = (k) => {
+    const [y, m, d] = k.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((t(b) - t(a)) / 86400000);
+}
+
+/** Days in a row (ending today, or yesterday if today isn't done yet) on which `fn` holds. */
+export function habitStreak(s, fn, today = s.day) {
+  const days = s.wellness.days;
+  let day = today;
+  if (!(days[day] && fn(days[day]))) day = addDays(today, -1);
+  let n = 0;
+  while (days[day] && fn(days[day])) {
+    n += 1;
+    day = addDays(day, -1);
+  }
+  return n;
+}
+
+/**
+ * How the last weeks of habits show on the avatar, each from 0 to 1.
+ * Fitness and skin build over about four weeks; rest and hydration follow the last seven days.
+ * Stop a habit and its effect fades again, the way it would in real life.
+ */
+export function conditions(s, today = s.day) {
+  const days = s.wellness.days;
+  const back = (n) => Array.from({ length: n }, (_, i) => days[addDays(today, -i)]).filter(Boolean);
+  const last28 = back(28);
+  const last7 = back(7);
+  const workoutDays = last28.filter((d) => d.workout >= WORKOUT_DAY_MIN).length;
+  const skinScore = last28.reduce((a, d) => a + (routineDone(d, 'am') ? 0.5 : 0) + (routineDone(d, 'pm') ? 0.5 : 0), 0);
+  const sleeps = last7.map((d) => d.sleep).filter((v) => v != null);
+  const avgSleep = sleeps.length ? sleeps.reduce((a, v) => a + v, 0) / sleeps.length : null;
+  return {
+    fitness: Math.min(1, workoutDays / 16),
+    skin: Math.min(1, skinScore / 20),
+    rest: avgSleep == null ? 0.5 : clamp((avgSleep - 5) / 3, 0, 1),
+    hydration: Math.min(1, last7.reduce((a, d) => a + Math.min(1, d.water / WELLNESS_GOALS.water), 0) / 7),
+    workoutDays,
+    skinDays: skinScore,
+    avgSleep,
+    waterAvg: last7.reduce((a, d) => a + d.water, 0) / 7,
+    day: s.wellness.start ? daysBetween(s.wellness.start, today) + 1 : 0,
+  };
+}
+
+/** Day one: the same face before any habit has had an effect. */
+export const BASELINE = { fitness: 0, skin: 0, rest: 0.5, hydration: 0 };
+/** Where steady habits lead: what the "future you" preview shows. */
+export const POTENTIAL = { fitness: 1, skin: 1, rest: 1, hydration: 1 };
