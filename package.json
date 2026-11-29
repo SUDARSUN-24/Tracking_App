@@ -1,0 +1,13 @@
+{
+  "name": "levelup-daily",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A habit tracker that plays like an RPG. Plain HTML, CSS and JavaScript, no build step.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/",
+    "start": "npx --yes serve -l 5173 ."
+  },
+  "author": "Sudasun (SUDARSUN-24)",
+  "license": "MIT"
+}

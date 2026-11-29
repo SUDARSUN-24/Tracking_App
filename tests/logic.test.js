@@ -1,0 +1,255 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logic.js';
+
+const at = (iso) => new Date(iso); // local time, e.g. '2026-11-29T09:00:00'
+
+function fresh(day = '2026-11-29') {
+  const s = L.defaultState(day);
+  s.onboarded = true;
+  return s;
+}
+
+test('dayKey and addDays handle month and year edges', () => {
+  assert.equal(L.dayKey(at('2026-03-05T23:59:00')), '2026-03-05');
+  assert.equal(L.addDays('2026-11-30', 1), '2026-12-01');
+  assert.equal(L.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(L.addDays('2028-03-01', -1), '2028-02-29');
+});
+
+test('xp curve: level 1 needs 100 XP, and it grows by 20 a level', () => {
+  assert.equal(L.xpToNext(1), 100);
+  assert.equal(L.xpToNext(2), 120);
+  assert.equal(L.xpToNext(10), 280);
+});
+
+test('streak counts days in a row and survives until the end of today', () => {
+  const h = { '2026-11-27': { done: 1 }, '2026-11-28': { done: 2 } };
+  assert.equal(L.computeStreak(h, '2026-11-29'), 2, 'yesterday still counts before today has a quest');
+  h['2026-11-29'] = { done: 1 };
+  assert.equal(L.computeStreak(h, '2026-11-29'), 3);
+  assert.equal(L.computeStreak(h, '2026-12-01'), 0, 'a missed day breaks it');
+  assert.equal(L.computeStreak({}, '2026-11-29'), 0);
+});
+
+test('streak bonus is +2% a day, capped at +20%', () => {
+  assert.equal(L.streakBonus(0), 0);
+  assert.equal(L.streakBonus(3), 0.06);
+  assert.equal(L.streakBonus(50), 0.2);
+});
+
+test('rewards: difficulty, class bonus and streak bonus', () => {
+  const hero = { cls: 'warrior' };
+  assert.deepEqual(L.rewardFor({ category: 'study', difficulty: 'easy' }, hero, 0).xp, 10);
+  assert.equal(L.rewardFor({ category: 'workout', difficulty: 'normal' }, hero, 0).xp, 30, '+20% class bonus');
+  assert.equal(L.rewardFor({ category: 'workout', difficulty: 'hard' }, hero, 5).xp, 65, '+20% class +10% streak');
+  assert.equal(L.rewardFor({ category: 'health', difficulty: 'hard' }, hero, 0).stat, 'vitality');
+});
+
+test('completing a quest gives XP, gold, stat points and history', () => {
+  const s = fresh();
+  const res = L.completeQuest(s, 'q1', at('2026-11-29T09:00:00'));
+  assert.ok(res);
+  assert.equal(res.reward.xp, 30, 'Study is the scholar class bonus: 25 * 1.2');
+  assert.equal(s.xp, 30);
+  assert.equal(s.gold, 10);
+  assert.equal(s.stats.mind, 2);
+  assert.deepEqual(s.history['2026-11-29'], { xp: 30, done: 1 });
+  assert.equal(s.quests[0].earned, 30);
+  assert.equal(L.completeQuest(s, 'q1', at('2026-11-29T10:00:00')), null, 'no double completion');
+  assert.equal(L.completeQuest(s, 'nope', at('2026-11-29T10:00:00')), null);
+});
+
+test('XP over the bar levels you up and carries the rest over', () => {
+  const s = fresh();
+  s.quests = [{ id: 'q1', name: 'Big', category: 'skill', difficulty: 'hard', repeat: 'daily', done: false, doneAt: null, earned: 0 }];
+  s.xp = 99;
+  // 99 + 50 = 149 -> level 2 with 49 left (level 2 needs 120)
+  const res = L.completeQuest(s, 'q1', at('2026-11-29T12:00:00'));
+  assert.deepEqual(res.levels, [2]);
+  assert.equal(s.level, 2);
+  assert.equal(s.xp, 49);
+  assert.equal(s.totalXp, 50);
+});
+
+test('class and streak bonuses stack on the reward', () => {
+  const s = fresh();
+  s.hero.cls = 'monk';
+  s.level = 2;
+  s.xp = 119;
+  s.quests = [{ id: 'q1', name: 'Kata', category: 'skill', difficulty: 'hard', repeat: 'daily', done: false, doneAt: null, earned: 0 }];
+  s.history = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [L.addDays('2026-11-29', -1 - i), { xp: 1, done: 1 }]));
+  // monk on a Skill quest +20%, 12-day streak +20%: 50 * 1.4 = 70. 119 + 70 = 189 -> level 3 with 69 left
+  const res = L.completeQuest(s, 'q1', at('2026-11-29T12:00:00'));
+  assert.equal(res.reward.xp, 70);
+  assert.deepEqual(res.levels, [3]);
+  assert.equal(s.xp, 69);
+  assert.equal(res.streak, 13);
+});
+
+test('a new day brings daily quests back and clears finished one-time quests', () => {
+  const s = fresh();
+  L.addQuest(s, { name: 'Book dentist', category: 'health', difficulty: 'easy', repeat: 'once' });
+  L.addQuest(s, { name: 'Pay rent', category: 'skill', difficulty: 'easy', repeat: 'once' });
+  const once = s.quests.find((q) => q.name === 'Book dentist');
+  L.completeQuest(s, 'q1', at('2026-11-29T09:00:00'));
+  L.completeQuest(s, once.id, at('2026-11-29T09:05:00'));
+  assert.equal(L.rollover(s, '2026-11-29'), false);
+  assert.equal(L.rollover(s, '2026-11-30'), true);
+  assert.equal(s.day, '2026-11-30');
+  assert.equal(s.quests.find((q) => q.id === 'q1').done, false);
+  assert.equal(s.quests.find((q) => q.id === 'q1').earned, 0);
+  assert.ok(!s.quests.some((q) => q.name === 'Book dentist'), 'finished one-time quest removed');
+  assert.ok(s.quests.some((q) => q.name === 'Pay rent'), 'unfinished one-time quest kept');
+});
+
+test('completing on a later day rolls over first and continues the streak', () => {
+  const s = fresh('2026-11-28');
+  L.completeQuest(s, 'q1', at('2026-11-28T09:00:00'));
+  const res = L.completeQuest(s, 'q1', at('2026-11-29T09:00:00'));
+  assert.ok(res, 'daily quest is available again the next day');
+  assert.equal(res.streak, 2);
+  assert.equal(res.streakUp, true);
+  assert.equal(s.bestStreak, 2);
+});
+
+test('perfect day pays bonus gold once', () => {
+  const s = fresh();
+  const ids = s.quests.map((q) => q.id);
+  let res;
+  for (const id of ids) res = L.completeQuest(s, id, at('2026-11-29T10:00:00'));
+  assert.equal(res.perfect, true);
+  assert.equal(s.counters.perfect, 1);
+  const goldFromQuests = 10 + 10 + 4 + 4 + 4;
+  assert.equal(s.gold, goldFromQuests + L.PERFECT_DAY_GOLD);
+  L.addQuest(s, { name: 'Extra', category: 'read' });
+  const extra = s.quests[s.quests.length - 1].id;
+  assert.equal(L.completeQuest(s, extra, at('2026-11-29T11:00:00')).perfect, false);
+  assert.equal(s.counters.perfect, 1);
+});
+
+test('achievements unlock once, with the day they happened', () => {
+  const s = fresh();
+  const res = L.completeQuest(s, 'q1', at('2026-11-29T07:30:00'));
+  const ids = res.unlocked.map((a) => a.id);
+  assert.ok(ids.includes('first'));
+  assert.ok(ids.includes('early'));
+  assert.equal(s.achievements.first, '2026-11-29');
+  const again = L.completeQuest(s, 'q2', at('2026-11-29T23:10:00'));
+  assert.deepEqual(again.unlocked.map((a) => a.id), ['owl']);
+});
+
+test('quests: add, validate, edit and remove', () => {
+  const s = fresh();
+  assert.equal(L.addQuest(s, { name: '   ' }).ok, false);
+  const r = L.addQuest(s, { name: '  Stretch   for\n10 min ', category: 'nope', difficulty: 'bogus', repeat: 'weird' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(
+    { name: r.quest.name, category: r.quest.category, difficulty: r.quest.difficulty, repeat: r.quest.repeat },
+    { name: 'Stretch for 10 min', category: 'study', difficulty: 'normal', repeat: 'daily' },
+  );
+  assert.equal(L.addQuest(s, { name: 'x'.repeat(200) }).quest.name.length, L.NAME_MAX);
+  assert.equal(L.updateQuest(s, r.quest.id, { name: 'Stretch', difficulty: 'hard' }).quest.difficulty, 'hard');
+  assert.equal(L.updateQuest(s, r.quest.id, { name: '' }).ok, false);
+  assert.equal(L.removeQuest(s, r.quest.id), true);
+  assert.equal(L.removeQuest(s, r.quest.id), false);
+  while (s.quests.length < L.MAX_QUESTS) L.addQuest(s, { name: 'filler' });
+  assert.equal(L.addQuest(s, { name: 'one too many' }).ok, false);
+});
+
+test('names with HTML stay as plain text in the data', () => {
+  const s = fresh();
+  const r = L.addQuest(s, { name: '<img src=x onerror=alert(1)>' });
+  assert.equal(r.quest.name, '<img src=x onerror=alert(1)>');
+});
+
+test('shop: level gate, gold check, buy equips, owned items equip', () => {
+  const s = fresh();
+  assert.match(L.buyItem(s, 'crown').reason, /level 8/);
+  assert.match(L.buyItem(s, 'glasses').reason, /30 more gold/);
+  s.gold = 100;
+  const r = L.buyItem(s, 'glasses');
+  assert.equal(r.ok, true);
+  assert.equal(s.gold, 70);
+  assert.equal(s.hero.accessory, 'glasses');
+  assert.ok(r.unlocked.some((a) => a.id === 'shopper'));
+  assert.equal(L.buyItem(s, 'glasses').ok, false);
+  assert.equal(L.equip(s, 'accessory', 'none'), true);
+  assert.equal(L.equip(s, 'accessory', 'crown'), false, 'cannot equip what you do not own');
+  assert.equal(L.equip(s, 'pet', 'glasses'), false);
+});
+
+test('normalize repairs bad or hostile data', () => {
+  const s = L.normalize(
+    {
+      v: 2,
+      hero: { name: '', cls: 'hacker', skin: 'red; background:url(x)', hairStyle: 'mohawk', accessory: 'crown' },
+      level: -4,
+      xp: 'lots',
+      gold: 1e9,
+      quests: [{ id: 'q1', name: 'ok' }, { id: 'q1', name: 'duplicate id' }, { name: '' }, null, 'junk'],
+      history: { 'not-a-date': { xp: 5 }, '2026-11-28': { xp: '20', done: 1 } },
+      achievements: { first: '2026-11-28', fake: 'x' },
+      owned: ['glasses', 'rocket'],
+    },
+    '2026-11-29',
+  );
+  assert.equal(s.hero.name, 'Nova');
+  assert.equal(s.hero.cls, 'scholar');
+  assert.equal(s.hero.skin, '#f1c7a1');
+  assert.equal(s.hero.hairStyle, 'short');
+  assert.equal(s.hero.accessory, 'none', 'cannot wear an item you do not own');
+  assert.equal(s.level, 1);
+  assert.equal(s.xp, 0);
+  assert.equal(s.quests.length, 1);
+  assert.deepEqual(Object.keys(s.history), ['2026-11-28']);
+  assert.equal(s.history['2026-11-28'].xp, 20);
+  assert.deepEqual(Object.keys(s.achievements), ['first']);
+  assert.deepEqual(s.owned, ['glasses']);
+  assert.equal(s.nextId, 2);
+  assert.deepEqual(L.normalize(null, '2026-11-29').quests.length, 5);
+  assert.deepEqual(L.normalize('garbage', '2026-11-29').v, 2);
+});
+
+test('normalize keeps XP inside the level', () => {
+  // 250 XP at level 1: 100 to reach level 2, 120 to reach level 3, 30 left over
+  const s = L.normalize({ v: 2, level: 1, xp: 250 }, '2026-11-29');
+  assert.equal(s.level, 3);
+  assert.equal(s.xp, 30);
+});
+
+test('data from the first version of the app carries over', () => {
+  const v1 = {
+    character: { name: 'Aria', className: 'Ranger', skinTone: '#8a5a3c', hairColor: '#c4473a', hairStyle: 'bun', outfitColor: '#2f9e8f', accent: '#6c5ce7' },
+    stats: { mind: 3, strength: 5, discipline: 1, clarity: 2, streak: 4, xp: 40, level: 3 },
+    tasks: [
+      { name: 'Study for 45 minutes', category: 'study', xp: 25, completed: true },
+      { name: 'Skill training', category: 'train', xp: 50, completed: false },
+      { name: 'Read', category: 'read', xp: 10, completed: false },
+    ],
+  };
+  const s = L.normalize(v1, '2026-11-29');
+  assert.equal(s.v, 2);
+  assert.equal(s.onboarded, true);
+  assert.equal(s.hero.name, 'Aria');
+  assert.equal(s.hero.cls, 'ranger');
+  assert.equal(s.hero.hairStyle, 'bun');
+  assert.equal(s.hero.skin, '#8a5a3c');
+  assert.equal(s.level, 3);
+  assert.equal(s.xp, 40);
+  assert.equal(s.totalXp, 40 + 100 + 120);
+  assert.deepEqual(s.stats, { mind: 3, strength: 5, discipline: 1, clarity: 2, vitality: 0 });
+  assert.equal(s.bestStreak, 4);
+  assert.deepEqual(s.quests.map((q) => [q.category, q.difficulty, q.done]), [
+    ['study', 'normal', false],
+    ['skill', 'hard', false],
+    ['read', 'easy', false],
+  ]);
+});
+
+test('titles follow level', () => {
+  assert.equal(L.titleFor(1), 'Novice');
+  assert.equal(L.titleFor(4), 'Apprentice');
+  assert.equal(L.titleFor(12), 'Champion');
+  assert.equal(L.titleFor(99), 'Mythic');
+});
