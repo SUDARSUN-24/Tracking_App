@@ -244,7 +244,7 @@ export function defaultState(today = dayKey()) {
     owned: [],
     bestStreak: 0,
     wellness: { start: null, days: {} },
-    settings: { sound: true },
+    settings: { sound: true, portrait: 'photo' },
   };
 }
 
@@ -304,6 +304,7 @@ export function normalize(raw, today = dayKey()) {
   for (const k of Object.keys(s.counters)) s.counters[k] = int(raw.counters?.[k]);
   s.bestStreak = int(raw.bestStreak);
   s.settings.sound = raw.settings?.sound !== false;
+  s.settings.portrait = raw.settings?.portrait === 'hero' ? 'hero' : 'photo';
 
   if (Array.isArray(raw.quests)) {
     const seen = new Set();

@@ -389,3 +389,12 @@ test('a broken or tampered face mesh is dropped, the rest of the scan kept', () 
   str.eye[3] = ['1', '2'];
   assert.equal(L.normalize({ v: 2, hero: { name: 'A', face: { length: 1.2, mesh: str } } }, '2026-11-29').hero.face.mesh, undefined);
 });
+
+test('the profile portrait setting defaults to the photo and only accepts known values', () => {
+  assert.equal(L.defaultState('2026-11-29').settings.portrait, 'photo');
+  const keep = L.normalize({ ...L.defaultState('2026-11-29'), settings: { sound: false, portrait: 'hero' } }, '2026-11-29');
+  assert.equal(keep.settings.portrait, 'hero');
+  assert.equal(keep.settings.sound, false);
+  const bad = L.normalize({ ...L.defaultState('2026-11-29'), settings: { portrait: '<img onerror=x>' } }, '2026-11-29');
+  assert.equal(bad.settings.portrait, 'photo');
+});

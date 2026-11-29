@@ -14,11 +14,11 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/app.js"></script>
   </head>
-  <body data-tab="quests">
+  <body data-tab="today">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
         <linearGradient id="g-flame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a36" /><stop offset=".6" stop-color="#ffa31a" /><stop offset="1" stop-color="#ffe066" /></linearGradient>
@@ -67,7 +67,6 @@
       <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z" /><path d="M19 15c.3 1.6 1 2.3 2.5 2.5-1.6.3-2.3 1-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.6-.3 2.3-1 2.5-2.5z" /></symbol>
     </svg>
 
-    <div class="sky" aria-hidden="true"><span class="orb orb--a"></span><span class="orb orb--b"></span><span class="orb orb--c"></span></div>
     <a class="skip-link" href="#quests">Skip to today's quests</a>
 
     <header class="topbar">
@@ -79,7 +78,11 @@
         </svg>
         <span class="brand__name">LevelUp <b>Daily</b></span>
       </a>
-      <p class="topbar__date" id="todayLabel"></p>
+      <nav class="topnav" aria-label="Sections">
+        <button type="button" data-tab="today" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-list" /></svg>Today</button>
+        <button type="button" data-tab="glow"><svg class="ic" aria-hidden="true"><use href="#i-face" /></svg>Glow-up</button>
+        <button type="button" data-tab="progress"><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg>Progress</button>
+      </nav>
       <div class="topbar__actions">
         <button class="gold-chip" id="goldChip" type="button">
           <svg class="ic ic--fill" aria-hidden="true"><use href="#i-coin" /></svg>
@@ -96,12 +99,16 @@
       </div>
     </header>
 
-    <main class="layout">
+    <main class="app">
       <h1 class="sr-only">LevelUp Daily</h1>
-      <section class="col col--hero" id="hero" aria-labelledby="heroName">
+
+      <aside class="profile" id="hero" aria-labelledby="heroName">
         <div class="card hero-card">
-          <div class="hero-card__glow" aria-hidden="true"></div>
           <button class="hero-card__avatar" id="heroAvatar" type="button" aria-label="Customize your hero"></button>
+          <div class="portrait-switch" id="portraitSwitch" role="group" aria-label="Show on your profile" hidden>
+            <button type="button" data-portrait="photo" aria-pressed="true">Photo</button>
+            <button type="button" data-portrait="hero" aria-pressed="false">Hero</button>
+          </div>
           <h2 class="hero-card__name" id="heroName">Nova</h2>
           <p class="hero-card__class"><span id="heroClass">Scholar</span> <span class="dot" aria-hidden="true">·</span> <span id="heroTitle">Novice</span></p>
 
@@ -136,164 +143,204 @@
             <button class="btn btn--gold" id="shopBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bag" /></svg>Shop</button>
           </div>
         </div>
-      </section>
+      </aside>
 
-      <section class="col col--body" id="body" aria-labelledby="bodyTitle">
-        <div class="card body-card">
-          <div class="body-card__head">
-            <h2 class="card__title" id="bodyTitle"><svg class="ic" aria-hidden="true"><use href="#i-health" /></svg>Body care</h2>
-            <p class="body-day" id="bodyDay"></p>
-          </div>
-          <div class="trackers">
-            <section class="tracker tracker--water" aria-labelledby="waterTitle">
-              <div class="tracker__top">
-                <h3 class="tracker__title" id="waterTitle"><svg class="ic" aria-hidden="true"><use href="#i-drop" /></svg>Water</h3>
-                <p class="tracker__val"><b id="waterVal">0</b> / 8 glasses</p>
-              </div>
-              <div class="glasses" id="glasses" aria-hidden="true"></div>
-              <div class="tracker__btns">
-                <button class="icon-btn icon-btn--sm" type="button" id="waterMinus" aria-label="Remove a glass of water"><svg class="ic" aria-hidden="true"><use href="#i-minus" /></svg></button>
-                <button class="btn btn--soft btn--sm" type="button" id="waterPlus"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>Glass</button>
-              </div>
-            </section>
-            <section class="tracker tracker--sleep" aria-labelledby="sleepTitle">
-              <div class="tracker__top">
-                <h3 class="tracker__title" id="sleepTitle"><svg class="ic" aria-hidden="true"><use href="#i-moon" /></svg>Sleep</h3>
-                <p class="tracker__val" id="sleepVal">Not logged</p>
-              </div>
-              <div class="chips" id="sleepChips" role="group" aria-label="Hours slept last night"></div>
-              <div class="tracker__btns">
-                <button class="icon-btn icon-btn--sm" type="button" id="sleepMinus" aria-label="Half an hour less sleep"><svg class="ic" aria-hidden="true"><use href="#i-minus" /></svg></button>
-                <button class="icon-btn icon-btn--sm" type="button" id="sleepPlus" aria-label="Half an hour more sleep"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg></button>
-              </div>
-            </section>
-            <section class="tracker tracker--workout" aria-labelledby="workoutTitle">
-              <div class="tracker__top">
-                <h3 class="tracker__title" id="workoutTitle"><svg class="ic" aria-hidden="true"><use href="#i-workout" /></svg>Workout</h3>
-                <p class="tracker__val"><b id="workoutVal">0</b> / 30 min</p>
-              </div>
-              <div class="minibar" aria-hidden="true"><span id="workoutBar"></span></div>
-              <div class="tracker__btns">
-                <button class="btn btn--soft btn--sm" type="button" data-workout="10" aria-label="Log 10 minutes of exercise">+10</button>
-                <button class="btn btn--soft btn--sm" type="button" data-workout="20" aria-label="Log 20 minutes of exercise">+20</button>
-                <button class="btn btn--primary btn--sm" type="button" id="guidedBtn"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg>Guided</button>
-              </div>
-            </section>
-            <section class="tracker tracker--skin" aria-labelledby="skinTitle">
-              <div class="tracker__top">
-                <h3 class="tracker__title" id="skinTitle"><svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg>Skincare</h3>
-                <p class="tracker__val" id="skinVal">0 / 5 steps</p>
-              </div>
-              <div class="routine" id="routine"></div>
-            </section>
-          </div>
-          <div class="coach" id="coach"></div>
-        </div>
-
-      </section>
-
-      <section class="col col--quests" id="quests" aria-labelledby="questsTitle" tabindex="-1">
-        <div class="card quests-card">
-          <div class="today">
-            <div class="ring" aria-hidden="true">
-              <svg viewBox="0 0 64 64"><circle class="ring__track" cx="32" cy="32" r="26" /><circle class="ring__fill" id="ringFill" cx="32" cy="32" r="26" /></svg>
-              <span class="ring__text" id="todayCount">0/0</span>
+      <div class="views">
+        <!-- Today: habits and quests -->
+        <section class="view view--today" id="today" aria-labelledby="greetTitle">
+          <div class="greet">
+            <button class="greet__me" id="miniMe" type="button" aria-label="Open your profile"></button>
+            <div class="greet__text">
+              <p class="greet__date" id="todayLabel"></p>
+              <h2 class="greet__title" id="greetTitle">Today</h2>
             </div>
-            <div>
-              <h2 id="questsTitle">Today's quests</h2>
-              <p class="today__summary" id="todaySummary"></p>
+            <div class="greet__level" aria-hidden="true">
+              <span id="miniLevel">Lv 1</span>
+              <span class="greet__bar"><span id="miniXp"></span></span>
             </div>
           </div>
 
-          <div class="all-done" id="allDone" hidden>
-            <svg class="ic" aria-hidden="true"><use href="#i-trophy" /></svg>
-            <div><p class="all-done__title">Every quest done today!</p><p class="all-done__body">Your daily quests come back tomorrow. Rest, hero.</p></div>
-          </div>
-
-          <form class="add-form" id="addForm" autocomplete="off" novalidate>
-            <div class="add-form__main">
-              <label class="sr-only" for="questName">New quest</label>
-              <input class="input" id="questName" name="name" maxlength="60" placeholder="Add a quest, e.g. Meditate for 10 minutes" />
-              <button class="btn btn--primary" type="submit">
-                <svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>Add <span class="add-form__reward" id="addReward">+25 XP</span>
-              </button>
+          <section class="card habits" id="body" aria-labelledby="bodyTitle">
+            <div class="card__head">
+              <h2 class="card__title" id="bodyTitle">Daily habits</h2>
+              <p class="body-day" id="bodyDay"></p>
             </div>
-            <div class="add-form__opts">
-              <label class="select">
-                <span class="sr-only">Category</span>
-                <select id="questCat" name="category"></select>
+            <div class="coach" id="coach"></div>
+            <div class="trackers">
+              <section class="tracker tracker--water" aria-labelledby="waterTitle">
+                <div class="tracker__top">
+                  <h3 class="tracker__title" id="waterTitle"><span class="tracker__ic"><svg class="ic" aria-hidden="true"><use href="#i-drop" /></svg></span>Water</h3>
+                  <p class="tracker__val"><b id="waterVal">0</b>/8</p>
+                </div>
+                <div class="glasses" id="glasses" aria-hidden="true"></div>
+                <div class="tracker__btns">
+                  <button class="icon-btn icon-btn--sm" type="button" id="waterMinus" aria-label="Remove a glass of water"><svg class="ic" aria-hidden="true"><use href="#i-minus" /></svg></button>
+                  <button class="btn btn--soft btn--sm" type="button" id="waterPlus"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>Glass</button>
+                </div>
+              </section>
+              <section class="tracker tracker--sleep" aria-labelledby="sleepTitle">
+                <div class="tracker__top">
+                  <h3 class="tracker__title" id="sleepTitle"><span class="tracker__ic"><svg class="ic" aria-hidden="true"><use href="#i-moon" /></svg></span>Sleep</h3>
+                  <p class="tracker__val" id="sleepVal">Not logged</p>
+                </div>
+                <div class="chips" id="sleepChips" role="group" aria-label="Hours slept last night"></div>
+                <div class="tracker__btns">
+                  <button class="icon-btn icon-btn--sm" type="button" id="sleepMinus" aria-label="Half an hour less sleep"><svg class="ic" aria-hidden="true"><use href="#i-minus" /></svg></button>
+                  <button class="icon-btn icon-btn--sm" type="button" id="sleepPlus" aria-label="Half an hour more sleep"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg></button>
+                </div>
+              </section>
+              <section class="tracker tracker--workout" aria-labelledby="workoutTitle">
+                <div class="tracker__top">
+                  <h3 class="tracker__title" id="workoutTitle"><span class="tracker__ic"><svg class="ic" aria-hidden="true"><use href="#i-workout" /></svg></span>Workout</h3>
+                  <p class="tracker__val"><b id="workoutVal">0</b>/30 min</p>
+                </div>
+                <div class="minibar" aria-hidden="true"><span id="workoutBar"></span></div>
+                <div class="tracker__btns">
+                  <button class="btn btn--soft btn--sm" type="button" data-workout="10" aria-label="Log 10 minutes of exercise">+10</button>
+                  <button class="btn btn--soft btn--sm" type="button" data-workout="20" aria-label="Log 20 minutes of exercise">+20</button>
+                  <button class="btn btn--primary btn--sm" type="button" id="guidedBtn"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg>Guided</button>
+                </div>
+              </section>
+              <section class="tracker tracker--skin" aria-labelledby="skinTitle">
+                <div class="tracker__top">
+                  <h3 class="tracker__title" id="skinTitle"><span class="tracker__ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg></span>Skincare</h3>
+                  <p class="tracker__val" id="skinVal">0/5</p>
+                </div>
+                <div class="routine" id="routine"></div>
+              </section>
+            </div>
+          </section>
+
+          <section class="card quests-card" id="quests" aria-labelledby="questsTitle" tabindex="-1">
+            <div class="today">
+              <div class="ring" aria-hidden="true">
+                <svg viewBox="0 0 64 64"><circle class="ring__track" cx="32" cy="32" r="26" /><circle class="ring__fill" id="ringFill" cx="32" cy="32" r="26" /></svg>
+                <span class="ring__text" id="todayCount">0/0</span>
+              </div>
+              <div>
+                <h2 id="questsTitle">Quests</h2>
+                <p class="today__summary" id="todaySummary"></p>
+              </div>
+            </div>
+
+            <div class="all-done" id="allDone" hidden>
+              <svg class="ic" aria-hidden="true"><use href="#i-trophy" /></svg>
+              <div><p class="all-done__title">Every quest done today!</p><p class="all-done__body">Your daily quests come back tomorrow. Rest, hero.</p></div>
+            </div>
+
+            <form class="add-form" id="addForm" autocomplete="off" novalidate>
+              <div class="add-form__main">
+                <label class="sr-only" for="questName">New quest</label>
+                <input class="input" id="questName" name="name" maxlength="60" placeholder="Add a quest, e.g. Meditate for 10 minutes" />
+                <button class="btn btn--primary" type="submit">
+                  <svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>Add <span class="add-form__reward" id="addReward">+25 XP</span>
+                </button>
+              </div>
+              <div class="add-form__opts">
+                <label class="select">
+                  <span class="sr-only">Category</span>
+                  <select id="questCat" name="category"></select>
+                </label>
+                <fieldset class="seg" id="diffSeg">
+                  <legend class="sr-only">Difficulty</legend>
+                </fieldset>
+                <fieldset class="seg seg--repeat">
+                  <legend class="sr-only">Repeats</legend>
+                  <label><input type="radio" name="repeat" value="daily" checked /><span>Daily</span></label>
+                  <label><input type="radio" name="repeat" value="once" /><span>Once</span></label>
+                </fieldset>
+              </div>
+            </form>
+
+            <div class="filters" id="filters" role="toolbar" aria-label="Filter quests by category"></div>
+            <ul class="quest-list" id="questList" aria-label="Quests"></ul>
+            <div class="empty" id="emptyState" hidden>
+              <svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg>
+              <p>No quests here yet. Add one above and start levelling up.</p>
+            </div>
+            <p class="hint">Tip: press <kbd>N</kbd> to add a quest, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.</p>
+          </section>
+        </section>
+
+        <!-- Glow-up: your photo, before and after -->
+        <section class="view view--glow" id="glow" aria-labelledby="glowTitle">
+          <div class="view__head">
+            <h2 class="view__title" id="glowTitle">Glow-up</h2>
+            <p class="view__sub">What your water, sleep, workouts and skincare do to your face over the weeks.</p>
+          </div>
+          <div class="glow">
+            <div class="card glow-stage">
+              <div class="photo-cta" id="photoCta" hidden>
+                <div class="photo-cta__art" aria-hidden="true"><svg class="ic"><use href="#i-camera" /></svg></div>
+                <h3>See your real glow-up</h3>
+                <p>Take one photo with your camera. The app shows it changing as your habits build: a sharper jawline, clearer skin, brighter eyes. The photo stays on this device only.</p>
+                <button class="btn btn--primary" type="button" id="photoCtaBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg>Take my photo</button>
+              </div>
+              <div class="compare" id="compare">
+                <figure class="compare__item"><div class="compare__av" id="beforeAv"></div><figcaption>Day 1</figcaption></figure>
+                <figure class="compare__item compare__item--now"><div class="compare__av" id="nowAv"></div><figcaption id="nowCap">Today</figcaption></figure>
+              </div>
+              <label class="future">
+                <span class="future__label"><span>Drag to see where your habits lead</span><b id="futureVal">Today</b></span>
+                <input type="range" id="futureRange" min="0" max="60" step="1" value="0" aria-describedby="futureHelp" />
+                <span class="sr-only" id="futureHelp">Drag to preview your face after more days of steady habits</span>
               </label>
-              <fieldset class="seg" id="diffSeg">
-                <legend class="sr-only">Difficulty</legend>
-              </fieldset>
-              <fieldset class="seg seg--repeat">
-                <legend class="sr-only">Repeats</legend>
-                <label><input type="radio" name="repeat" value="daily" checked /><span>Daily</span></label>
-                <label><input type="radio" name="repeat" value="once" /><span>Once</span></label>
-              </fieldset>
             </div>
-          </form>
+            <div class="card glow-side">
+              <h3 class="card__title">What's changing</h3>
+              <ul class="meters" id="meters"></ul>
+              <p class="glow-note">The preview shows what steady habits tend to do over weeks. Real faces change slowly, and genes play a big part.</p>
+              <div class="glow-side__actions">
+                <button class="btn btn--soft" type="button" id="scanOpenBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="scanBtnText">Scan my face</span></button>
+                <button class="btn btn--ghost" type="button" id="photoDeleteBtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-trash" /></svg>Delete photo</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
-          <div class="filters" id="filters" role="toolbar" aria-label="Filter quests by category"></div>
-          <ul class="quest-list" id="questList" aria-label="Quests"></ul>
-          <div class="empty" id="emptyState" hidden>
-            <svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg>
-            <p>No quests here yet. Add one above and start levelling up.</p>
+        <!-- Progress: stats, history, achievements -->
+        <section class="view view--progress" id="progress" aria-labelledby="progressTitle">
+          <div class="view__head">
+            <h2 class="view__title" id="progressTitle">Progress</h2>
+            <p class="view__sub">Your stats, every active day and the badges you have earned.</p>
           </div>
-          <p class="hint">Tip: press <kbd>N</kbd> to add a quest, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.</p>
-        </div>
-      </section>
-
-      <section class="col col--progress" id="progress" aria-labelledby="growthTitle">
-        <div class="card glow-card">
-          <h2 class="card__title"><svg class="ic" aria-hidden="true"><use href="#i-face" /></svg>Glow-up</h2>
-          <div class="compare">
-            <figure class="compare__item"><div class="compare__av" id="beforeAv"></div><figcaption>Day 1</figcaption></figure>
-            <figure class="compare__item compare__item--now"><div class="compare__av" id="nowAv"></div><figcaption id="nowCap">Today</figcaption></figure>
+          <div class="progress-grid">
+            <div class="card">
+              <h3 class="card__title" id="growthTitle">Growth</h3>
+              <svg class="radar" id="radar" viewBox="0 0 240 230" role="img" aria-label="Your five stats"></svg>
+              <div class="tiles">
+                <div class="tile"><span class="tile__num" id="tCompleted">0</span><span class="tile__label">Quests done</span></div>
+                <div class="tile"><span class="tile__num" id="tBest">0</span><span class="tile__label">Best streak</span></div>
+                <div class="tile"><span class="tile__num" id="tTotalXp">0</span><span class="tile__label">Total XP</span></div>
+                <div class="tile"><span class="tile__num" id="tPerfect">0</span><span class="tile__label">Perfect days</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <h3 class="card__title">Activity</h3>
+              <div class="heatmap-wrap">
+                <div class="heatmap" id="heatmap" role="img"></div>
+              </div>
+              <div class="heatmap-legend" aria-hidden="true">Less <i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i> More</div>
+            </div>
+            <div class="card card--wide">
+              <h3 class="card__title">Achievements <span class="card__count" id="achCount"></span></h3>
+              <ul class="badges" id="badges"></ul>
+            </div>
           </div>
-          <label class="future">
-            <span class="future__label"><span>See where your habits lead</span><b id="futureVal">Today</b></span>
-            <input type="range" id="futureRange" min="0" max="60" step="1" value="0" aria-describedby="futureHelp" />
-            <span class="sr-only" id="futureHelp">Drag to preview your hero after more days of steady habits</span>
-          </label>
-          <ul class="meters" id="meters"></ul>
-          <p class="glow-note">The portrait shows what steady habits tend to do over weeks. Real faces change slowly, and genes play a big part.</p>
-          <button class="btn btn--soft glow-card__scan" type="button" id="scanOpenBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="scanBtnText">Scan my face</span></button>
-        </div>
-        <div class="card">
-          <h2 class="card__title" id="growthTitle"><svg class="ic" aria-hidden="true"><use href="#i-penta" /></svg>Growth</h2>
-          <svg class="radar" id="radar" viewBox="0 0 240 230" role="img" aria-label="Your five stats"></svg>
-          <div class="tiles">
-            <div class="tile"><span class="tile__num" id="tCompleted">0</span><span class="tile__label">Quests done</span></div>
-            <div class="tile"><span class="tile__num" id="tBest">0</span><span class="tile__label">Best streak</span></div>
-            <div class="tile"><span class="tile__num" id="tTotalXp">0</span><span class="tile__label">Total XP</span></div>
-            <div class="tile"><span class="tile__num" id="tPerfect">0</span><span class="tile__label">Perfect days</span></div>
-          </div>
-        </div>
-        <div class="card">
-          <h2 class="card__title"><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg>Activity</h2>
-          <div class="heatmap-wrap">
-            <div class="heatmap" id="heatmap" role="img"></div>
-          </div>
-          <div class="heatmap-legend" aria-hidden="true">Less <i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i> More</div>
-        </div>
-        <div class="card">
-          <h2 class="card__title"><svg class="ic" aria-hidden="true"><use href="#i-trophy" /></svg>Achievements <span class="card__count" id="achCount"></span></h2>
-          <ul class="badges" id="badges"></ul>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
 
     <footer class="foot">
-      <p>LevelUp Daily, made by Sudasun. Your progress is saved in this browser only, with no account and no tracking.</p>
+      <p>LevelUp Daily, made by Sudasun. Your progress and photo stay in this browser only: no account, no uploads, no tracking.</p>
       <p><a href="https://github.com/SUDARSUN-24/Tracking_App">Source code</a></p>
     </footer>
 
     <nav class="tabbar" aria-label="Sections">
-      <button type="button" data-tab="hero"><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg>Hero</button>
-      <button type="button" data-tab="body"><svg class="ic" aria-hidden="true"><use href="#i-health" /></svg>Body</button>
-      <button type="button" data-tab="quests" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-list" /></svg>Quests</button>
+      <button type="button" data-tab="today" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-list" /></svg>Today</button>
+      <button type="button" data-tab="glow"><svg class="ic" aria-hidden="true"><use href="#i-face" /></svg>Glow-up</button>
       <button type="button" data-tab="progress"><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg>Progress</button>
+      <button type="button" data-tab="hero"><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg>Profile</button>
     </nav>
 
     <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -476,7 +523,7 @@
         <header class="dialog__head">
           <div>
             <h2 id="scanTitle">Scan your face</h2>
-            <p class="dialog__sub">Your hero gets your face shape, skin tone, hair and eye colour, then copies your expressions live.</p>
+            <p class="dialog__sub">One short scan takes your photo for the glow-up and measures your face shape and colours for your hero.</p>
           </div>
           <button class="icon-btn" type="button" data-close aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
         </header>
@@ -488,7 +535,7 @@
               <div class="scan__sweep" aria-hidden="true"></div>
               <div class="scan__intro" id="scanIntro">
                 <svg class="ic" aria-hidden="true"><use href="#i-face" /></svg>
-                <p><b>Everything stays on this device.</b> The camera picture is never uploaded or saved. Only measurements, like jaw width, and three colours are kept.</p>
+                <p><b>Everything stays on this device.</b> Nothing is uploaded. One photo and your face measurements are saved in this browser, and you can delete them any time.</p>
                 <button class="btn btn--primary" type="button" id="scanStart"><svg class="ic" aria-hidden="true"><use href="#i-camera" /></svg>Start camera</button>
               </div>
             </div>
@@ -496,21 +543,26 @@
             <p class="scan__status" id="scanStatus" role="status"></p>
           </div>
           <div class="scan__side">
-            <div class="avatar-frame" id="scanAvatar"></div>
+            <ul class="scan__tips" id="scanTips">
+              <li><svg class="ic" aria-hidden="true"><use href="#i-sun" /></svg>Even light on your face, no strong light behind you</li>
+              <li><svg class="ic" aria-hidden="true"><use href="#i-face" /></svg>Look straight at the camera, relaxed, lips together</li>
+              <li><svg class="ic" aria-hidden="true"><use href="#i-user" /></svg>Hair off your forehead, glasses off if you can</li>
+            </ul>
+            <img class="scan__photo" id="scanPhoto" alt="Your photo from the scan" hidden />
             <dl class="scan__result" id="scanResult" hidden>
               <div><dt>Face shape</dt><dd id="scanShape"></dd></div>
               <div><dt>Skin</dt><dd><i class="sw" id="scanSkin"></i></dd></div>
               <div><dt>Hair</dt><dd><i class="sw" id="scanHair"></i></dd></div>
               <div><dt>Eyes</dt><dd><i class="sw" id="scanEye"></i></dd></div>
             </dl>
-            <p class="scan__hint" id="scanHint">Look straight at the camera in good light. Take off glasses if you can.</p>
+            <p class="scan__hint" id="scanHint"></p>
           </div>
         </div>
         <footer class="dialog__foot">
           <button class="btn btn--ghost" type="button" data-close>Cancel</button>
           <span class="spacer"></span>
           <button class="btn btn--soft" type="button" id="scanAgain" hidden>Scan again</button>
-          <button class="btn btn--primary" type="button" id="scanUse" disabled>Use my face</button>
+          <button class="btn btn--primary" type="button" id="scanUse" disabled>Save my photo</button>
         </footer>
       </div>
     </dialog>

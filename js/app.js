@@ -1,7 +1,8 @@
 import * as L from './logic.js';
 import { avatarSVG } from './avatar.js';
 import { fx, sound, calm } from './fx.js';
-import { loadModel, measure, toParams, median, sampleColors, createExpression, applyExpression, shapeSample, buildMesh, meshRatios } from './scan.js';
+import { loadModel, measure, toParams, median, sampleColors, shapeSample, buildMesh, meshRatios } from './scan.js';
+import { loadPhoto, savePhoto, deletePhoto, renderPhoto, capturePhoto, sharpness } from './photo.js';
 
 const KEY = 'levelup-daily-v2';
 const OLD_KEY = 'levelup-daily';
@@ -248,7 +249,16 @@ function renderHeader() {
 function renderHero() {
   const hero = state.hero;
   const cls = L.CLASSES[hero.cls];
-  setAvatar($('#heroAvatar'), hero, { cond: cond() });
+  const usePhoto = !!photo && state.settings.portrait !== 'hero';
+  $('#portraitSwitch').hidden = !photo;
+  $$('#portraitSwitch [data-portrait]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.portrait === (usePhoto ? 'photo' : 'hero'))));
+  for (const el of [$('#heroAvatar'), $('#miniMe')]) {
+    el.classList.toggle('is-photo', usePhoto);
+    if (usePhoto) showPhoto(el, cond(), '');
+    else setAvatar(el, hero, { cond: cond(), still: el.id === 'miniMe' });
+  }
+  const hr = new Date().getHours();
+  $('#greetTitle').textContent = `${hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'}, ${hero.name}`;
   $('#heroAvatar').setAttribute('aria-label', `${hero.name}, level ${state.level} ${cls.label}. Customize your hero`);
   $('#heroName').textContent = hero.name;
   $('#heroClass').textContent = cls.label;
@@ -284,6 +294,8 @@ function renderLevel() {
   }
   fx.countUp($('#levelNum'), shown.level, state.level, 500);
   $('#xpText').textContent = `${state.xp} / ${need} XP`;
+  $('#miniLevel').textContent = `Level ${state.level}`;
+  $('#miniXp').style.width = `${pct}%`;
   $('#xpNext').textContent = `${need - state.xp} to level ${state.level + 1}`;
   $('#heroTitle').textContent = L.titleFor(state.level);
   shown.level = state.level;
@@ -1191,14 +1203,17 @@ $('#resetYes').addEventListener('click', () => {
 /* ---------- navigation, shortcuts, new day ---------- */
 
 function setTab(tab) {
+  if (document.body.dataset.tab === tab) return;
   document.body.dataset.tab = tab;
-  $$('.tabbar button').forEach((b) => {
+  $$('[data-tab]').forEach((b) => {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
   window.scrollTo({ top: 0, behavior: 'auto' });
+  if (tab === 'glow') renderGlow();
 }
-$$('.tabbar button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$$('button[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$('#miniMe').addEventListener('click', () => setTab('hero'));
 
 $('#customizeBtn').addEventListener('click', () => openHeroEditor(false));
 $('#heroAvatar').addEventListener('click', () => openHeroEditor(false));
@@ -1215,7 +1230,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
     e.preventDefault();
-    setTab('quests');
+    setTab('today');
     $('#questName').focus();
   }
 });
@@ -1311,11 +1326,10 @@ function coachTips(d, c, now = new Date()) {
 }
 
 function renderCoach(d, c) {
+  const [t] = coachTips(d, c);
   $('#coach').replaceChildren(
-    h('p', { class: 'coach__label', text: 'Your coach' }),
-    ...coachTips(d, c).map((t) =>
-      h('div', { class: 'coach__tip' }, h('span', { class: 'coach__icon' }, icon(t.icon)), h('div', {}, h('p', { class: 'coach__title', text: t.title }), h('p', { class: 'coach__body', text: t.body }))),
-    ),
+    h('span', { class: 'coach__icon' }, icon(t.icon)),
+    h('p', { class: 'coach__text' }, h('b', { text: t.title }), h('span', { text: t.body })),
   );
 }
 
@@ -1338,31 +1352,60 @@ const METERS = [
   ['hydration', 'Hydration', (c) => `${c.waterAvg.toFixed(1)} glasses a day this week`],
 ];
 
+/* your photo (when there is one) */
+let photo = loadPhoto();
+const pickCond = (x) => ({ fitness: x.fitness, skin: x.skin, rest: x.rest, hydration: x.hydration });
+
+/** Shows the photo with habits applied in el (drawn off the main path; a newer request wins). */
+async function showPhoto(el, c, alt) {
+  const want = JSON.stringify(pickCond(c));
+  el._want = want;
+  let url;
+  try {
+    url = await renderPhoto(photo, c);
+  } catch {
+    return;
+  }
+  if (el._want !== want || !photo) return;
+  let img = el.querySelector(':scope > img.photo');
+  if (!img) {
+    img = h('img', { class: 'photo', alt: '' });
+    el.replaceChildren(img);
+    el._avKey = null;
+  }
+  if (img.getAttribute('src') !== url) img.src = url;
+  img.alt = alt;
+}
+
 let glowFrame = 0;
 function renderGlow(c = cond()) {
-  const hero = state.hero;
-  setAvatar($('#beforeAv'), hero, { cond: L.BASELINE, still: true, label: `${hero.name} on day 1` });
+  const has = !!photo;
+  $('#photoCta').hidden = has;
+  $('#compare').hidden = !has;
+  $('.future').hidden = !has;
+  $('#photoDeleteBtn').hidden = !has;
+  if (has) showPhoto($('#beforeAv'), L.BASELINE, 'Your photo on day 1');
   renderNow(c);
   $('#meters').replaceChildren(
     ...METERS.map(([k, name, note]) => {
       const pct = Math.round(c[k] * 100);
       return h(
         'li',
-        { class: 'meter', style: `--p:${pct}%` },
+        { class: `meter meter--${k}`, style: `--p:${pct}%` },
         h('div', { class: 'meter__top' }, h('span', { text: name }), h('b', { text: `${pct}%` })),
         h('div', { class: 'meter__bar', role: 'progressbar', 'aria-label': name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, h('span')),
         h('small', { text: note(c) }),
       );
     }),
   );
-  $('#scanBtnText').textContent = hero.face ? 'Rescan my face' : 'Scan my face';
+  $('#scanBtnText').textContent = has ? 'Retake my photo' : state.hero.face ? 'Rescan my face' : 'Scan my face';
 }
 
 function renderNow(c = cond()) {
+  if (!photo) return;
   const days = Number($('#futureRange').value) || 0;
   const label = days ? `In ${days} day${days === 1 ? '' : 's'}` : 'Today';
-  const pc = project(c, days);
-  setAvatar($('#nowAv'), state.hero, { cond: { fitness: pc.fitness, skin: pc.skin, rest: pc.rest, hydration: pc.hydration }, still: true, label: `${state.hero.name}: ${label.toLowerCase()}` });
+  showPhoto($('#nowAv'), project(c, days), `Your photo: ${label.toLowerCase()}`);
   $('#nowCap').textContent = label;
   $('#futureVal').textContent = label;
   $('#futureRange').setAttribute('aria-valuetext', days ? `${label} of steady habits` : 'Today');
@@ -1372,6 +1415,37 @@ $('#futureRange').addEventListener('input', () => {
   cancelAnimationFrame(glowFrame);
   glowFrame = requestAnimationFrame(() => renderNow());
 });
+
+$('#photoDeleteBtn').addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  if (!btn.classList.contains('is-armed')) {
+    btn.classList.add('is-armed');
+    btn.lastChild.textContent = 'Tap again to delete';
+    setTimeout(() => {
+      btn.classList.remove('is-armed');
+      btn.lastChild.textContent = 'Delete photo';
+    }, 4000);
+    return;
+  }
+  deletePhoto();
+  photo = null;
+  btn.classList.remove('is-armed');
+  btn.lastChild.textContent = 'Delete photo';
+  renderHero();
+  renderGlow();
+  sound.play('undo');
+  toast({ title: 'Photo deleted', body: 'It has been removed from this browser.', icon: 'i-trash' });
+  $('#scanOpenBtn').focus();
+});
+
+$$('#portraitSwitch [data-portrait]').forEach((b) =>
+  b.addEventListener('click', () => {
+    state.settings.portrait = b.dataset.portrait;
+    save();
+    renderHero();
+    sound.play('click');
+  }),
+);
 
 function wellnessFlow(patch, from) {
   const res = L.logWellness(state, patch, new Date());
@@ -1469,7 +1543,7 @@ $('#routine').addEventListener('change', (e) => {
 /* ---------- face scan dialog ---------- */
 
 const SCAN_FRAMES = 48;
-const scanUI = { stream: null, raf: 0, collecting: false, samples: [], colors: [], expr: null, result: null, onUse: null, base: null, svg: null, lastT: -1 };
+const scanUI = { stream: null, raf: 0, collecting: false, samples: [], colors: [], best: null, bestScore: -1, maxOpen: 0, frames: 0, result: null, photo: null, onUse: null, lastT: -1 };
 
 function scanStatus(text, kind = '') {
   const el = $('#scanStatus');
@@ -1477,25 +1551,20 @@ function scanStatus(text, kind = '') {
   el.dataset.kind = kind;
 }
 
-function renderScanAvatar(hero) {
-  $('#scanAvatar').innerHTML = avatarSVG(hero, { cond: cond(), label: 'Your hero, copying your face' });
-  scanUI.svg = $('#scanAvatar .avatar-svg');
-  if (scanUI.stream) scanUI.svg.classList.add('is-live');
-}
-
 function openScan(onUse) {
   scanUI.onUse = onUse;
   scanUI.result = null;
-  scanUI.base = structuredClone($('#heroDialog').open ? draft : state.hero);
+  scanUI.photo = null;
   $('#scanIntro').hidden = false;
   $('#scanResult').hidden = true;
+  $('#scanTips').hidden = false;
+  $('#scanPhoto').hidden = true;
   $('#scanUse').disabled = true;
   $('#scanAgain').hidden = true;
   $('#scanBar').style.width = '0%';
   $('#scanCam').classList.remove('is-live', 'is-scanning', 'is-done');
-  $('#scanHint').textContent = 'Face the camera in even light, with a relaxed face and lips together. Push hair off your forehead and take off glasses if you can.';
+  $('#scanHint').textContent = '';
   scanStatus('');
-  renderScanAvatar(scanUI.base);
   openDialog($('#scanDialog'));
   $('#scanStart').focus();
 }
@@ -1510,7 +1579,6 @@ function stopCamera() {
   const cv = $('#scanOverlay');
   cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   $('#scanCam').classList.remove('is-live', 'is-scanning');
-  scanUI.svg?.classList.remove('is-live');
 }
 
 async function startScan() {
@@ -1538,7 +1606,6 @@ async function startScan() {
   if (v.videoWidth) $('#scanCam').style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
   $('#scanIntro').hidden = true;
   $('#scanCam').classList.add('is-live');
-  scanUI.svg?.classList.add('is-live');
   scanStatus('Loading the face model (about 4 MB, only the first time)…');
   let model;
   try {
@@ -1555,10 +1622,7 @@ async function startScan() {
 }
 
 function beginCollect() {
-  scanUI.samples = [];
-  scanUI.colors = [];
-  scanUI.expr = createExpression();
-  scanUI.collecting = true;
+  Object.assign(scanUI, { samples: [], colors: [], best: null, bestScore: -1, maxOpen: 0, frames: 0, collecting: true });
   $('#scanBar').style.width = '0%';
   $('#scanCam').classList.remove('is-done');
   $('#scanCam').classList.add('is-scanning');
@@ -1576,10 +1640,10 @@ function drawOverlay(lm) {
   }
   const ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, w, hh);
-  if (!lm) return;
-  ctx.fillStyle = scanUI.collecting ? 'rgba(142, 162, 255, 0.85)' : 'rgba(94, 230, 168, 0.75)';
-  const r = Math.max(1.2, w / 520);
-  for (let i = 0; i < 468; i += 2) {
+  if (!lm || !scanUI.collecting) return;
+  ctx.fillStyle = 'rgba(167, 155, 255, 0.8)';
+  const r = Math.max(1.1, w / 600);
+  for (let i = 0; i < 468; i += 3) {
     ctx.beginPath();
     ctx.arc(lm[i].x * w, lm[i].y * hh, r, 0, Math.PI * 2);
     ctx.fill();
@@ -1601,38 +1665,52 @@ function scanLoop(model) {
     }
     const lm = res?.faceLandmarks?.[0];
     drawOverlay(lm);
+    if (!scanUI.collecting) return;
     if (!lm) {
-      if (scanUI.collecting) scanStatus("Can't see a face yet. Face the camera in good light.");
+      scanStatus("Can't see a face yet. Face the camera in good light.");
       return;
     }
-    const w = v.videoWidth;
-    const hh = v.videoHeight;
-    const e = scanUI.expr(lm, res.faceBlendshapes?.[0]?.categories, w, hh);
-    applyExpression(scanUI.svg, e);
-    if (scanUI.collecting) collectFrame(lm, w, hh, v, e);
+    const b = {};
+    for (const c of res.faceBlendshapes?.[0]?.categories || []) b[c.categoryName] = c.score;
+    collectFrame(lm, v.videoWidth, v.videoHeight, v, b);
   };
   step();
 }
 
-function collectFrame(lm, w, hh, v, e) {
-  const m = measure(lm, w, hh);
-  const p = m.pose;
+function collectFrame(lm, w, hh, v, b) {
+  const p = measure(lm, w, hh).pose;
+  const smile = ((b.mouthSmileLeft || 0) + (b.mouthSmileRight || 0)) / 2;
   let msg = '';
   if (p.size < 0.16) msg = 'Come a little closer.';
-  else if (p.size > 0.75) msg = 'Move back a little.';
+  else if (p.size > 0.62) msg = 'Move back a little, so your whole head fits.';
   else if (Math.abs(p.yaw) > 0.09) msg = 'Turn to face the camera straight on.';
   else if (Math.abs(p.roll) > 12) msg = 'Keep your head level.';
-  else if (e.smile > 0.5 || e.jaw > 0.4) msg = 'Relax your face: lips together, no smile, for a moment.';
+  else if (smile > 0.32 || (b.jawOpen || 0) > 0.24) msg = 'Relax your face: lips together, no smile, for a moment.';
   if (msg) {
     scanStatus(msg);
     return;
   }
-  scanUI.samples.push(shapeSample(lm, w, hh));
-  if (scanUI.samples.length % 6 === 1) {
+  const sample = shapeSample(lm, w, hh);
+  scanUI.samples.push(sample);
+  scanUI.frames += 1;
+  scanUI.maxOpen = Math.max(scanUI.maxOpen, sample.open);
+  if (scanUI.frames % 6 === 1) {
     try {
       scanUI.colors.push(sampleColors(v, lm));
     } catch {
       /* a frame we couldn't read; the next one will do */
+    }
+  }
+  // the photo: the sharpest, most straight-on frame with the eyes fully open
+  if (scanUI.frames % 3 === 1 && sample.open >= scanUI.maxOpen * 0.88) {
+    const score = sharpness(v, w, hh, lm) * (1 - Math.min(0.9, Math.abs(p.yaw) * 6));
+    if (score > scanUI.bestScore) {
+      const cv = scanUI.best?.canvas || document.createElement('canvas');
+      cv.width = w;
+      cv.height = hh;
+      cv.getContext('2d').drawImage(v, 0, 0, w, hh);
+      scanUI.best = { canvas: cv, lm: lm.map((q) => ({ x: q.x, y: q.y, z: q.z })), w, h: hh };
+      scanUI.bestScore = score;
     }
   }
   const pct = Math.min(1, scanUI.samples.length / SCAN_FRAMES);
@@ -1664,8 +1742,14 @@ function finishScan() {
   if (hair) look.hairColor = hair;
   if (eye) look.eyeColor = eye;
   scanUI.result = look;
-  const hero = { ...scanUI.base, ...look };
-  renderScanAvatar(hero);
+  if (scanUI.best) {
+    const bst = scanUI.best;
+    scanUI.photo = { ...capturePhoto(bst.canvas, bst.w, bst.h, bst.lm), at: L.dayKey() };
+    $('#scanPhoto').src = scanUI.photo.img;
+    $('#scanPhoto').hidden = false;
+    $('#scanTips').hidden = true;
+  }
+  const base = $('#heroDialog').open ? draft : state.hero;
   $('#scanShape').textContent = FACE_LABEL[look.faceShape];
   const sw = (id, val, fallback) => {
     const el = $(id);
@@ -1673,17 +1757,19 @@ function finishScan() {
     el.title = val ? val : 'Not detected, keeping your current colour';
     el.classList.toggle('is-kept', !val);
   };
-  sw('#scanSkin', skin, hero.skin);
-  sw('#scanHair', hair, hero.hairColor);
-  sw('#scanEye', eye, hero.eyeColor);
+  sw('#scanSkin', skin, base.skin);
+  sw('#scanHair', hair, base.hairColor);
+  sw('#scanEye', eye, base.eyeColor);
   $('#scanResult').hidden = false;
   $('#scanUse').disabled = false;
   $('#scanAgain').hidden = false;
-  $('#scanHint').textContent = hair ? 'You can fine-tune any colour in the hero editor afterwards.' : "Hair colour wasn't clear on camera, so yours is kept. Change it in the editor if you like.";
-  scanStatus('Done! Your hero now copies your face. Blink, smile or turn your head.', 'good');
+  $('#scanHint').textContent = 'Happy with the photo? Save it, or scan again for a better one.';
+  scanStatus('Done! Your photo and face shape are ready.', 'good');
+  stopCamera();
+  $('#scanCam').classList.add('is-done');
   sound.play('achievement');
-  const r = $('#scanAvatar').getBoundingClientRect();
-  fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#8ea2ff', '#5ee6a8', '#ffffff'], count: 36 });
+  const r = $('#scanPhoto').getBoundingClientRect();
+  if (r.width) fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#a79bff', '#5ee6a8', '#ffffff'], count: 36 });
 }
 
 $('#scanStart').addEventListener('click', startScan);
@@ -1691,13 +1777,19 @@ $('#scanAgain').addEventListener('click', () => {
   $('#scanResult').hidden = true;
   $('#scanUse').disabled = true;
   $('#scanAgain').hidden = true;
-  renderScanAvatar(scanUI.base);
+  $('#scanPhoto').hidden = true;
+  $('#scanTips').hidden = false;
+  $('#scanHint').textContent = '';
   if (scanUI.stream) beginCollect();
   else startScan();
 });
 $('#scanUse').addEventListener('click', () => {
   const look = scanUI.result;
   const onUse = scanUI.onUse;
+  if (scanUI.photo) {
+    if (savePhoto(scanUI.photo)) photo = loadPhoto();
+    else toast({ title: "Couldn't save the photo", body: 'This browser has no room left for it. Your face shape was still saved.', icon: 'i-camera', kind: 'warn' });
+  }
   $('#scanDialog').close('use');
   if (look && onUse) onUse(look);
 });
@@ -1709,22 +1801,23 @@ $('#editorScanBtn').addEventListener('click', () =>
     scanBackup = look.face;
     renderEditor();
     sound.play('add');
-    const svg = $('#editorAvatar .avatar-svg');
-    if (svg && !calm()) fx.replay(svg, 'is-cheer', 1700);
   }),
 );
 
-$('#scanOpenBtn').addEventListener('click', () =>
+function scanFromGlow() {
   openScan((look) => {
     state.hero = L.normalize({ ...state, v: 2, hero: { ...state.hero, ...look } }).hero;
+    state.settings.portrait = 'photo';
     save();
     renderHero();
     renderBody();
     cheer();
     sound.play('level');
-    toast({ title: 'Your hero has your face now', body: 'Keep up your body-care habits and watch it glow up.', icon: 'i-face', kind: 'good' });
-  }),
-);
+    toast({ title: photo ? 'Your photo is saved' : 'Your hero has your face now', body: photo ? 'Keep up your habits and watch your glow-up build, day by day.' : 'Keep up your body-care habits and watch it glow up.', icon: 'i-face', kind: 'good' });
+  });
+}
+$('#scanOpenBtn').addEventListener('click', scanFromGlow);
+$('#photoCtaBtn').addEventListener('click', scanFromGlow);
 
 /* ---------- guided workout ---------- */
 

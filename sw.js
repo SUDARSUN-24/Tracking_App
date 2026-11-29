@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached on install; later visits show the cached copy and refresh it in the background.
-const CACHE = 'levelup-daily-v2.2.0';
+const CACHE = 'levelup-daily-v3.0.0';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   'js/avatar.js',
   'js/fx.js',
   'js/scan.js',
+  'js/photo.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
