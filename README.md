@@ -17,7 +17,14 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 - **Your photo.** A short camera scan picks the sharpest straight-on frame with your eyes open and crops a level portrait. It also traces your face, jaw, eyes, brows, lips and nose (straightened in 3D and averaged over about 50 frames) so the drawn hero can match you too. It runs entirely in the browser with Google's MediaPipe Face Landmarker. The photo (about 40 KB) is saved only in this browser, is never uploaded, and can be deleted with one button.
 - **Body care.** Log water (8 glasses), last night's sleep (7 h or more), workout minutes (30) and a morning and evening skincare routine. Each goal pays XP and gold once a day and keeps your streak alive.
 - **A coach.** Tips change with the time of day and what you've logged: sunscreen in the morning, a glass of water every two hours, winding down at night. It stays honest: a sharper jawline comes from losing overall body fat and good posture, not from face exercises.
-- **Glow-up.** Your habits show on your own photo. It is warped and retouched in the browser along the face mesh: workout days over four weeks slim the lower face and sharpen the jaw, skincare evens the skin and adds a glow, sleep fades dark circles, water freshens skin and lips. Stop a habit and its effect fades again. Compare day 1 with today, and drag a slider to preview 60 days of steady habits.
+- **Glow-up.** Your habits show on your own photo as a real portrait retouch, done pixel by pixel in the browser:
+  - skincare: edge-preserving smoothing that keeps pore texture, blemishes and dark spots lifted, an even tone and a soft glow;
+  - workouts: a slimmer lower face along the face mesh, with contour shadow under the jaw and cheekbones;
+  - sleep: no dark circles, clearer whites of the eyes, sharper irises and slightly more open eyes (or tired eyes when sleep is short);
+  - water: a dewy glow and fresher, fuller lips;
+  - all of them together: balanced warm colour, a soft key light, richer and more defined hair, sharper features, and a softly blurred, darker background.
+
+  Skin tone is never lightened. Stop a habit and its effect fades again. Compare day 1 with today, and drag a slider to preview 60 days of steady habits. The drawing runs in a background worker, so the page never freezes.
 - **Guided workout.** A 16-minute, no-equipment routine (warm-up, three rounds of five moves, a stretch) with a timer that keeps the screen awake and logs the minutes for you.
 - **Daily quests.** Add your own habits with a category (Study, Workout, Skill, Read, Health), a difficulty (Easy 10 XP, Normal 25 XP, Hard 50 XP) and whether they repeat every day or just once. You can edit, delete, filter and undo.
 - **Levels and stats.** XP fills the level bar (level 1 needs 100 XP, each level 20 more). Each category trains one of five stats, shown on a radar chart.
@@ -37,11 +44,13 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 - `localStorage` for saving, with checks on everything it loads.
 - Canvas 2D for the photo glow-up: a Delaunay mesh over the face landmarks, triangle-by-triangle warping and masked retouching.
 - [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0), loaded from a CDN only when you start a scan, running on the CPU in your browser.
+- [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) with the multiclass selfie model (Apache 2.0, about 16 MB, downloaded once) to tell hair, skin and background apart. The masks are kept with your photo in this browser.
+- A module Web Worker with `OffscreenCanvas` for the retouch, falling back to the page on older browsers.
 
 ## Quality
 
 - **31 unit tests** for the game rules: XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
-- **71 browser checks** run with Playwright. They cover:
+- **72 browser checks** run with Playwright. They cover:
   - creating a hero, completing tasks, undo and levelling up;
   - the dock, the Pending / Done / All switch, goals (adding, stepping, reaching, deleting and undo) and the journal (saving, updating and reloading);
   - the new-day reset;
@@ -79,7 +88,8 @@ css/styles.css         theme, layout and animations
 js/logic.js            game rules (no DOM, unit-tested)
 js/avatar.js           drawn SVG portrait (no longer shown on the main screens)
 js/scan.js             face scan: 3D-straightened outlines and colours
-js/photo.js            your photo: capture, storage, habit warp and retouch
+js/photo.js            your photo: capture, storage, habit warp and the glow-up retouch
+js/glow-worker.js      draws the glow-up off the main thread
 js/fx.js               glowing particles, floating text, sound
 js/app.js              rendering and interaction
 sw.js                  offline cache

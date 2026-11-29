@@ -1,5 +1,6 @@
-// Offline support: the app shell is cached on install; later visits show the cached copy and refresh it in the background.
-const CACHE = 'levelup-daily-v4.0.0';
+// Offline support: the app shell is cached on install. Pages and files come from the network first (so an update shows
+// straight away) and from the cache when offline. Fonts come from the cache first.
+const CACHE = 'levelup-daily-v4.1.0';
 const SHELL = [
   './',
   'index.html',
@@ -10,6 +11,7 @@ const SHELL = [
   'js/fx.js',
   'js/scan.js',
   'js/photo.js',
+  'js/glow-worker.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
@@ -18,7 +20,8 @@ const SHELL = [
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // fetch past the browser's HTTP cache, so a new version never installs old files
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -39,13 +42,14 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: sameOrigin });
-      const network = fetch(req)
-        .then((res) => {
-          if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
-          return res;
-        })
-        .catch(() => cached || (req.mode === 'navigate' ? cache.match('index.html') : Response.error()));
-      return cached || network;
+      if (!sameOrigin && cached) return cached;
+      try {
+        const res = await fetch(sameOrigin ? req.url : req, sameOrigin ? { cache: 'no-cache', credentials: 'same-origin' } : undefined);
+        if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
+        return res;
+      } catch {
+        return cached || (req.mode === 'navigate' ? (await cache.match('index.html')) || Response.error() : Response.error());
+      }
     }),
   );
 });

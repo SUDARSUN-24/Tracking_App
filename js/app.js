@@ -1363,13 +1363,16 @@ const pickCond = (x) => ({ fitness: x.fitness, skin: x.skin, rest: x.rest, hydra
 async function showPhoto(el, c, alt) {
   const want = JSON.stringify(pickCond(c));
   el._want = want;
+  const slow = setTimeout(() => el._want === want && el.classList.add('is-rendering'), 120);
   let url;
   try {
-    url = await renderPhoto(photo, c);
+    url = await renderPhoto(photo, c, el.id || null);
   } catch {
-    return;
+    url = null;
   }
-  if (el._want !== want || !photo) return;
+  clearTimeout(slow);
+  if (el._want === want) el.classList.remove('is-rendering');
+  if (!url || el._want !== want || !photo) return;
   let img = el.querySelector(':scope > img.photo');
   if (!img) {
     img = h('img', { class: 'photo', alt: '' });
@@ -1379,6 +1382,11 @@ async function showPhoto(el, c, alt) {
   if (img.getAttribute('src') !== url) img.src = url;
   img.alt = alt;
 }
+
+window.addEventListener('levelup:photo-refined', () => {
+  renderHero();
+  if (document.body.dataset.tab === 'you') renderGlow();
+});
 
 let glowFrame = 0;
 function renderGlow(c = cond()) {

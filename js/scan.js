@@ -35,6 +35,30 @@ export function loadModel() {
   return loading;
 }
 
+// A second, larger model (about 16 MB, downloaded once when you first see your glow-up) tells hair, skin and
+// background apart, so the retouch can work on just the skin, add shine to the hair and soften the background.
+const SEG_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+let segmenter = null;
+let segLoading = null;
+export function loadSegmenter() {
+  if (segmenter) return Promise.resolve(segmenter);
+  segLoading ||= (async () => {
+    const vision = await import(/* webpackIgnore: true */ `${MP}/vision_bundle.mjs`);
+    const files = await vision.FilesetResolver.forVisionTasks(`${MP}/wasm`);
+    segmenter = await vision.ImageSegmenter.createFromOptions(files, {
+      baseOptions: { modelAssetPath: SEG_MODEL, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      outputConfidenceMasks: true,
+      outputCategoryMask: false,
+    });
+    return segmenter;
+  })().catch((e) => {
+    segLoading = null;
+    throw e;
+  });
+  return segLoading;
+}
+
 const pt = (lm, i, w, h) => [lm[i].x * w, lm[i].y * h];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
