@@ -20,6 +20,8 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
   - **Breathe** (calm): a minute of box breathing with a glowing circle.
 
   Three of them make up **today's brain workout** (they change every day): play all three for +30 XP and 2 Mind points. Each game's first play of the day pays +10 XP, and every game keeps your best score and a trend line of your last ten.
+- **Stages that carry over.** Every game except Breathe has ten stages. Each stage starts harder (more tiles, faster rounds, closer notes, subtler shades) and has a target score. Hit it and the next stage unlocks, so tomorrow's game picks up where today's left off. The first clear of each stage pays bonus XP and 1 Mind. Miss the bar below your stage three times in a row and you drop back a stage.
+- **Brain rank and a title check.** A brain rank (Rookie to Mastermind) counts the stages you hold right now, so it has to be kept up. On the You tab, "Are you worthy?" checks your last seven days (tasks done, active days, brain workouts) against what your level asks for, and says Earned, Close or Prove it.
 - **"I was about to scroll."** Catch the urge and tap the button (on Home or Focus) for a one-minute reset: breathing or a quick game. Each urge you swap pays +5 XP (up to five a day) and is counted.
 - **Tasks.** Switch between Pending, Done and All, each with a count, and filter by category. The add-task options only appear while you type.
 - **Goals.** Bigger targets with a number, a unit and an optional deadline ("Read 12 books", "Run 100 km by 31 December"). Step them up or down; each shows a progress ring, a bar and the days left, or how overdue it is. Reaching one pays 100 XP and 30 gold.
@@ -41,7 +43,7 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 - **Levels and stats.** XP fills the level bar (level 1 needs 100 XP, each level 20 more). Each category trains one of five stats, shown on a radar chart.
 - **Class perk.** Your class earns +20% XP on its own quest type (a Warrior on Workout quests, a Scholar on Study, and so on).
 - **Streaks.** Each day in a row with at least one quest done adds +2% XP, up to +20%. Finish every quest in a day (three or more) for a Perfect Day bonus of 25 gold.
-- **23 achievements** (including reaching a goal, journaling on 7 days, finishing the brain workout on 7 days and swapping 10 urges to scroll), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
+- **25 achievements** (including reaching stage 5 in a game, earning the Mastermind rank, reaching a goal, journaling on 7 days, finishing the brain workout on 7 days and swapping 10 urges to scroll), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
 - **A new day starts at midnight.** Daily quests come back, finished one-time quests are cleared, and body-care goals start fresh.
 - **Glow effects.** Glowing stars drift behind the app and lean toward your pointer, a soft light follows your cursor, and card edges light up under it. Every tap sends out a ring of light. The featured cards have a neon line that travels around their edge, the game cards tilt toward you, and each screen's title flares as it opens. Finishing a task sends a shockwave, a new best score or a level-up rolls out rings of light, and the XP bar surges. Turn it all off in Settings with "Glow effects".
 - **Backups.** Save your progress as a file and load it on another device.
@@ -61,7 +63,7 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 
 ## Quality
 
-- **36 unit tests** for the game rules (including the Focus games: daily picks, XP once a day, best scores, saving): XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
+- **40 unit tests** for the game rules (including the Focus games: daily picks, XP once a day, best scores, stages, drops, brain rank, the title check, saving): XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
 - **140 browser checks** run with Playwright. They cover:
   - creating a hero, completing tasks, undo and levelling up;
   - the dock, the Pending / Done / All switch, goals (adding, stepping, reaching, deleting and undo) and the journal (saving, updating and reloading);

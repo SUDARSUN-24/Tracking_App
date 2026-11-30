@@ -2235,6 +2235,92 @@ body[data-tab='focus'] .view--focus { display: grid; }
 .fx-off .hero-card::after, .fx-off .sharpen::after, .fx-off .brain::after, .fx-off .urge::after { animation: none; opacity: 0.35; }
 .fx-off .cursor-aura, .fx-off .sky { display: none; }
 
+/* ---------- stages, brain rank and the worthy check ---------- */
+.pips { display: inline-flex; gap: 3px; align-items: center; }
+.pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.pips i.is-on { background: var(--c, var(--accent)); box-shadow: 0 0 8px var(--c, var(--accent)); }
+.pips i.is-now { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)), 0 0 10px -1px var(--c, var(--accent)); animation: pipNow 1.8s ease-in-out infinite; }
+@keyframes pipNow { 50% { transform: scale(1.3); } }
+
+.game-card__stage { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c); }
+
+/* game intro: the stage you are on */
+.stageinfo { display: grid; gap: 6px; width: min(100%, 380px); padding: 14px 16px; border-radius: 16px; text-align: left; background: color-mix(in srgb, var(--c) 7%, rgba(255, 255, 255, 0.02)); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); box-shadow: 0 0 30px -16px var(--c); }
+.stageinfo__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.stageinfo__head b { font-family: var(--font-display); font-size: 1.05rem; color: var(--c); text-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+.stageinfo__row { display: flex; align-items: baseline; gap: 8px; font-size: 0.9rem; }
+.stageinfo__row span { color: var(--muted); min-width: 92px; }
+.stageinfo__row small { color: var(--danger); font-weight: 600; }
+.stageinfo__note { color: var(--muted); font-size: 0.84rem; margin-top: 2px; }
+
+/* game result: what happened to your stage */
+.game__stageres { display: grid; gap: 4px; max-width: 44ch; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.03); }
+.game__stageres b { font-family: var(--font-display); font-size: 1.05rem; }
+.game__stageres span { color: var(--muted); font-size: 0.88rem; }
+.game__stageres.is-cleared { border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.07); box-shadow: 0 0 40px -14px rgba(251, 191, 36, 0.8); }
+.game__stageres.is-cleared b { color: var(--gold-ink); text-shadow: 0 0 16px rgba(251, 191, 36, 0.7); }
+.game__stageres.is-strike { border-color: rgba(251, 113, 133, 0.4); background: rgba(251, 113, 133, 0.06); }
+.game__stageres.is-strike b, .game__stageres.is-dropped b { color: var(--danger); }
+.game__stageres.is-dropped { border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.1); }
+.game__stageres.is-pop { animation: stagePop 0.8s var(--ease-spring); }
+@keyframes stagePop { from { transform: scale(0.7); opacity: 0; } 50% { transform: scale(1.05); } }
+
+/* Focus: brain rank and proof per game */
+.rank { display: grid; gap: 12px; overflow: hidden; }
+.rank__top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rank__kicker { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.rank__name { font-family: var(--font-display); font-size: clamp(1.9rem, 6vw, 2.5rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+.rank__pts { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.rank__bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.rank__bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #a78bfa, #22d3ee, #f0abfc); box-shadow: 0 0 16px rgba(167, 139, 250, 0.9); transition: width 0.8s var(--ease-out); }
+.rank__how { color: var(--faint); font-size: 0.84rem; }
+.proof { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0; list-style: none; }
+.proof > li { display: grid; }
+.proof__row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'icon text badge' 'icon pips pips';
+  align-items: center; gap: 4px 12px; width: 100%; padding: 12px 14px; border-radius: 14px; text-align: left;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025);
+  transition: transform 0.25s var(--ease-out), border-color 0.25s, box-shadow 0.25s;
+}
+.proof__row:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 0 28px -12px var(--c); }
+.proof__icon { grid-area: icon; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.proof__icon .ic { filter: drop-shadow(0 0 8px var(--c)); }
+.proof__text { grid-area: text; display: grid; min-width: 0; line-height: 1.3; }
+.proof__text b { font-weight: 600; }
+.proof__text small { color: var(--muted); font-size: 0.8rem; }
+.proof__row .pips { grid-area: pips; }
+.proof__badge { grid-area: badge; padding: 3px 9px; border-radius: 99px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; border: 1px solid var(--line-2); color: var(--muted); }
+.proof__badge.is-proven { color: var(--good); border-color: rgba(52, 211, 153, 0.4); background: var(--good-soft); }
+.proof__badge.is-strike { color: var(--danger); border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.1); }
+.proof__badge.is-master { color: var(--gold-ink); border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.1); text-shadow: 0 0 10px rgba(251, 191, 36, 0.6); }
+
+/* You: are you worthy of your title? */
+.worthy .card__head { flex-wrap: wrap; }
+.worthy__verdict { padding: 5px 12px; border-radius: 99px; font-weight: 700; font-size: 0.82rem; border: 1px solid var(--line-2); }
+.worthy__verdict.is-earned { color: var(--good); border-color: rgba(52, 211, 153, 0.5); background: var(--good-soft); box-shadow: 0 0 20px -6px rgba(52, 211, 153, 0.7); }
+.worthy__verdict.is-close { color: var(--gold-ink); border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.08); }
+.worthy__verdict.is-slipping { color: var(--danger); border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.08); }
+.worthy__checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; padding: 0; list-style: none; }
+.worthy__check { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'mark label num' 'bar bar bar'; align-items: center; gap: 8px 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025); }
+.worthy__mark { grid-area: mark; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--danger); background: rgba(251, 113, 133, 0.12); }
+.worthy__mark .ic { width: 14px; height: 14px; }
+.worthy__check.is-ok .worthy__mark { color: #052e1f; background: var(--good); box-shadow: 0 0 12px rgba(52, 211, 153, 0.6); }
+.worthy__label { grid-area: label; font-size: 0.88rem; font-weight: 500; }
+.worthy__num { grid-area: num; font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; }
+.worthy__bar { grid-area: bar; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.worthy__bar i { display: block; height: 100%; border-radius: inherit; background: var(--danger); }
+.worthy__check.is-ok .worthy__bar i { background: var(--good); box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); }
+
+/* games at higher stages */
+.reflex.is-decoy { background: radial-gradient(circle at 50% 50%, #fb7185, #9f1239 75%); border-color: #fecdd3; color: #1f0409; box-shadow: 0 0 80px -6px rgba(251, 113, 133, 0.85); }
+.ink__btns.is-plain .ink__sw { display: none; }
+.cell--num[style*='--tint'] { background-image: linear-gradient(var(--tint), var(--tint)); }
+.cell__n { display: inline-block; pointer-events: none; }
+
+@media (max-width: 720px) {
+  .proof, .worthy__checks { grid-template-columns: 1fr; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {
   .pulse, .next, .peek { grid-column: 1 / -1; }

@@ -320,6 +320,19 @@
           <p class="muted" id="brainSub">Play all three today for +30 XP and 2 Mind points. Each game's first play of the day pays +10 XP.</p>
           <ol class="brain__list" id="brainList"></ol>
         </section>
+        <section class="card rank" aria-labelledby="rankName">
+          <div class="rank__top">
+            <div>
+              <p class="rank__kicker">Brain rank</p>
+              <h3 class="rank__name glow-text" id="rankName">Rookie</h3>
+            </div>
+            <p class="rank__pts" id="rankPts"></p>
+          </div>
+          <div class="rank__bar" aria-hidden="true"><span id="rankFill"></span></div>
+          <p class="muted" id="rankSub"></p>
+          <p class="rank__how">Every game has ten stages. Hit a stage's target to unlock the next one, which starts harder. Fall under the stage below three times in a row and you drop back, so your rank always shows what you can do now.</p>
+          <ul class="proof" id="proofList" aria-label="Your stage in each game"></ul>
+        </section>
         <div class="view__head view__head--sub">
           <h3 class="section-title">All games</h3>
         </div>
@@ -486,6 +499,14 @@
               <div class="heatmap" id="heatmap" role="img"></div>
             </div>
             <div class="heatmap-legend" aria-hidden="true">Less <i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i> More</div>
+          </div>
+          <div class="card card--wide worthy">
+            <div class="card__head">
+              <h3 class="card__title" id="worthyTitle">Are you worthy of your title?</h3>
+              <span class="worthy__verdict" id="worthyVerdict"></span>
+            </div>
+            <p class="muted" id="worthySub"></p>
+            <ul class="worthy__checks" id="worthyChecks"></ul>
           </div>
           <div class="card card--wide">
             <h3 class="card__title">Achievements <span class="card__count" id="achCount"></span></h3>
@@ -784,6 +805,7 @@
           <div class="game__intro" id="gameIntro">
             <p class="game__how" id="gameHow"></p>
             <p class="game__best" id="gameBest"></p>
+            <div class="stageinfo" id="gameStageInfo" hidden></div>
             <button class="btn btn--primary btn--lg" type="button" id="gameStart"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg>Start</button>
           </div>
           <div class="game__stage" id="gameStage" hidden></div>
@@ -792,6 +814,7 @@
             <p class="game__score glow-text" id="resScore"></p>
             <p class="game__unit" id="resUnit"></p>
             <p class="game__summary" id="resSummary"></p>
+            <p class="game__stageres" id="resStage" hidden></p>
             <p class="game__reward" id="resReward"></p>
             <div class="game__actions">
               <button class="btn btn--soft" type="button" id="resAgain"><svg class="ic" aria-hidden="true"><use href="#i-undo" /></svg>Play again</button>

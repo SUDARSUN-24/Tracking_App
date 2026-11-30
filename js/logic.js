@@ -142,6 +142,8 @@ export const ACHIEVEMENTS = [
   { id: 'goal1', name: 'Goal Getter', desc: 'Reach one of your goals', test: (s) => s.counters.goals >= 1 },
   { id: 'focus1', name: 'Warmed Up', desc: 'Play your first brain game', test: (s) => s.counters.games >= 1 },
   { id: 'sharp7', name: 'Sharp Mind', desc: "Finish the day's brain workout on 7 days", test: (s) => s.counters.brain >= 7 },
+  { id: 'stage5', name: 'Levelled Up', desc: 'Reach stage 5 in any brain game', test: (s) => Object.values(s.focus?.stage || {}).some((n) => n >= 5) },
+  { id: 'mastermind', name: 'Mastermind', desc: 'Earn the Mastermind brain rank', test: (s) => brainRank(s).name === 'Mastermind' },
   { id: 'unhooked', name: 'Unhooked', desc: 'Swap 10 urges to scroll for a reset', test: (s) => s.counters.urges >= 10 },
   { id: 'journal7', name: 'Reflective', desc: 'Write in your journal on 7 days', test: (s) => s.counters.journal >= 7 },
   { id: 'hydrated', name: 'Hydrated', desc: 'Reach your water goal on 7 days', test: (s) => wellnessCount(s, GOAL_MET.water) >= 7 },
@@ -251,7 +253,7 @@ export function defaultState(today = dayKey()) {
     goals: [],
     nextGoalId: 1,
     journal: {},
-    focus: { best: {}, scores: {}, days: {} },
+    focus: { best: {}, scores: {}, days: {}, stage: {}, peak: {}, strikes: {} },
     settings: { sound: true, portrait: 'photo', effects: true },
   };
 }
@@ -873,6 +875,89 @@ export const URGE_XP_DAY = 5; // urges that pay XP each day
 export const SCORES_KEEP = 30;
 const FOCUS_DAYS_KEEP = 400;
 
+/*
+ * Stages: every game (except Breathe) has ten stages. A higher stage starts harder, and each stage has a
+ * target score. Hit it and the next stage unlocks, so tomorrow's game is harder than today's.
+ * The stage below is the bar you must keep: miss it STRIKES_TO_DROP times in a row and you drop back.
+ */
+export const STAGE_MAX = 10;
+export const STRIKES_TO_DROP = 3;
+export const STAGE_TARGET = {
+  reflex: [420, 400, 380, 365, 350, 335, 320, 305, 290, 275],
+  pattern: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+  ink: [10, 13, 15, 18, 20, 22, 24, 26, 28, 30],
+  hunt: [45, 40, 36, 33, 30, 28, 26, 24, 22, 20],
+  spot: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+  pitch: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+};
+export const STAGED = Object.keys(STAGE_TARGET);
+/** XP for clearing stage n for the first time (replays of a cleared stage pay nothing extra). */
+export const stageXp = (n) => 10 + 5 * n;
+export const STAGE_MIND = 1;
+
+export const meets = (id, score, target) => (GAMES[id].better === 'low' ? score <= target : score >= target);
+export const gameStage = (s, id) => s.focus.stage?.[id] || 1;
+
+/** Where a game stands: its stage, the score that clears it, the bar to keep it, strikes so far. */
+export function stageInfo(s, id) {
+  if (!(id in STAGE_TARGET)) return null;
+  const stage = gameStage(s, id);
+  const peak = s.focus.peak?.[id] || 0;
+  return {
+    stage,
+    target: STAGE_TARGET[id][stage - 1],
+    keep: stage > 1 ? STAGE_TARGET[id][stage - 2] : null,
+    strikes: s.focus.strikes?.[id] || 0,
+    peak,
+    mastered: stage === STAGE_MAX && peak >= STAGE_MAX,
+  };
+}
+
+const BRAIN_RANKS = [
+  [0, 'Rookie'],
+  [3, 'Alert'],
+  [8, 'Sharp'],
+  [15, 'Keen'],
+  [24, 'Brilliant'],
+  [36, 'Elite'],
+  [50, 'Mastermind'],
+];
+export const BRAIN_POINTS_MAX = STAGED.length * STAGE_MAX;
+
+/** A rank from the stages you hold right now (not your best ever), so it has to be kept up. */
+export function brainRank(s) {
+  let points = 0;
+  for (const id of STAGED) {
+    const info = stageInfo(s, id);
+    points += info.stage - 1 + (info.mastered ? 1 : 0);
+  }
+  let i = 0;
+  BRAIN_RANKS.forEach(([min], k) => {
+    if (points >= min) i = k;
+  });
+  const next = BRAIN_RANKS[i + 1];
+  return { name: BRAIN_RANKS[i][1], index: i, points, max: BRAIN_POINTS_MAX, floor: BRAIN_RANKS[i][0], next: next ? { name: next[1], at: next[0] } : null };
+}
+
+/**
+ * Is your title earned? The higher your level, the more proof it asks for from the last seven days:
+ * tasks done, active days and brain workouts. Nothing is taken away; it just tells you straight.
+ */
+export function titleCheck(s, today = s.day) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  const tasks = days.reduce((n, d) => n + (s.history[d]?.done || 0), 0);
+  const active = days.filter((d) => s.history[d]?.done > 0 || s.focus.days[d]?.played?.length || s.journal?.[d]).length;
+  const brain = days.filter((d) => s.focus.days[d]?.done).length;
+  const lv = s.level;
+  const checks = [
+    { id: 'tasks', label: 'Tasks done this week', value: tasks, need: Math.min(21, 3 + lv) },
+    { id: 'days', label: 'Active days this week', value: active, need: Math.min(7, 3 + Math.floor(lv / 5)) },
+    { id: 'brain', label: 'Brain workouts this week', value: brain, need: Math.min(6, 1 + Math.floor(lv / 5)) },
+  ].map((c) => ({ ...c, ok: c.value >= c.need }));
+  const passed = checks.filter((c) => c.ok).length;
+  return { title: titleFor(lv), level: lv, rank: brainRank(s), checks, passed, verdict: passed === 3 ? 'earned' : passed === 2 ? 'close' : 'slipping' };
+}
+
 /** The day's three games: the same for everyone on a given day, different from one day to the next. */
 export function dailyGames(day) {
   let seed = 0;
@@ -890,8 +975,16 @@ const better = (id, a, b) => (GAMES[id].better === 'low' ? a < b : a > b);
 const validScore = (id, v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= GAMES[id].max;
 
 function cleanFocus(f) {
-  const out = { best: {}, scores: {}, days: {} };
+  const out = { best: {}, scores: {}, days: {}, stage: {}, peak: {}, strikes: {} };
   if (!f || typeof f !== 'object') return out;
+  for (const id of STAGED) {
+    const peak = Math.min(STAGE_MAX, int(f.peak?.[id]));
+    const stage = Math.max(1, Math.min(STAGE_MAX, peak + 1, int(f.stage?.[id])));
+    const strikes = Math.min(STRIKES_TO_DROP - 1, int(f.strikes?.[id]));
+    if (stage > 1) out.stage[id] = stage;
+    if (peak) out.peak[id] = peak;
+    if (strikes && stage > 1) out.strikes[id] = strikes;
+  }
   for (const id of Object.keys(GAMES)) {
     if (validScore(id, f.best?.[id])) out.best[id] = f.best[id];
     const list = Array.isArray(f.scores?.[id]) ? f.scores[id] : [];
@@ -917,7 +1010,7 @@ export const focusDay = (s, day = s.day) => s.focus.days[day] || { played: [], u
  * Pays GAME_XP for each game's first play of the day, URGE_XP for the first URGE_XP_DAY urges a day,
  * and BRAIN_XP plus BRAIN_MIND Mind points once the day's three games are all played.
  */
-export function recordGame(s, id, score, { urge = false, today = s.day } = {}) {
+export function recordGame(s, id, score, { urge = false, today = s.day, stage = null } = {}) {
   if (!(id in GAMES)) return { ok: false, reason: 'Unknown game.' };
   if (!validScore(id, score)) return { ok: false, reason: 'That score looks wrong.' };
   const prev = s.focus.best[id];
@@ -946,9 +1039,49 @@ export function recordGame(s, id, score, { urge = false, today = s.day } = {}) {
     s.stats.mind += BRAIN_MIND;
     xp += BRAIN_XP;
   }
+  const staged = stageResult(s, id, score, stage);
+  if (staged?.xp) xp += staged.xp;
   const keys = Object.keys(s.focus.days).sort();
   for (const k of keys.slice(0, Math.max(0, keys.length - FOCUS_DAYS_KEEP))) delete s.focus.days[k];
   const levels = xp ? gainXp(s, xp) : [];
   if (xp) (s.history[today] ||= { xp: 0, done: 0 }).xp += xp;
-  return { ok: true, xp, best: isBest, prev: prev ?? null, brain, levels, unlocked: unlockAchievements(s, today) };
+  return { ok: true, xp, best: isBest, prev: prev ?? null, brain, stage: staged, levels, unlocked: unlockAchievements(s, today) };
+}
+
+/** Moves a game up a stage, counts a strike, or drops it back. Only counts a game played at the current stage. */
+function stageResult(s, id, score, played) {
+  if (!(id in STAGE_TARGET)) return null;
+  const f = s.focus;
+  f.stage ||= {};
+  f.peak ||= {};
+  f.strikes ||= {};
+  const cur = gameStage(s, id);
+  if (played != null && played !== cur) return null;
+  const target = STAGE_TARGET[id][cur - 1];
+  const keep = cur > 1 ? STAGE_TARGET[id][cur - 2] : null;
+  if (meets(id, score, target)) {
+    delete f.strikes[id];
+    const first = (f.peak[id] || 0) < cur;
+    let xp = 0;
+    if (first) {
+      f.peak[id] = cur;
+      xp = stageXp(cur);
+      s.stats.mind += STAGE_MIND;
+    }
+    if (cur < STAGE_MAX) f.stage[id] = cur + 1;
+    return { kind: 'cleared', stage: cur, next: gameStage(s, id), target, first, xp, mind: first ? STAGE_MIND : 0, mastered: cur === STAGE_MAX };
+  }
+  if (keep != null && !meets(id, score, keep)) {
+    const strikes = (f.strikes[id] || 0) + 1;
+    if (strikes >= STRIKES_TO_DROP) {
+      delete f.strikes[id];
+      f.stage[id] = cur - 1;
+      if (f.stage[id] === 1) delete f.stage[id];
+      return { kind: 'dropped', stage: cur - 1, from: cur, keep, xp: 0 };
+    }
+    f.strikes[id] = strikes;
+    return { kind: 'strike', stage: cur, strikes, keep, target, xp: 0 };
+  }
+  delete f.strikes[id];
+  return { kind: 'held', stage: cur, keep, target, xp: 0 };
 }

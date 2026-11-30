@@ -1,7 +1,7 @@
 import * as L from './logic.js';
 import { avatarSVG } from './avatar.js';
 import { fx, sound, calm, note } from './fx.js';
-import { GAME_INFO, gameInfo, startGame } from './games.js';
+import { GAME_INFO, gameInfo, startGame, stageNote } from './games.js';
 import { glow } from './glow.js';
 import { loadModel, measure, toParams, median, sampleColors, shapeSample, buildMesh, meshRatios } from './scan.js';
 import { loadPhoto, savePhoto, deletePhoto, renderPhoto, capturePhoto, sharpness } from './photo.js';
@@ -44,7 +44,7 @@ const ACH_ICON = {
   perfect: 'i-star', hard5: 'i-bolt', lvl5: 'i-shield', lvl10: 'i-shield',
   balanced: 'i-penta', early: 'i-sun', owl: 'i-moon', shopper: 'i-bag', goal1: 'i-target', journal7: 'i-journal',
   hydrated: 'i-drop', rested: 'i-moon', glow: 'i-sparkle', chiselled: 'i-workout',
-  focus1: 'i-focus', sharp7: 'i-eye', unhooked: 'i-bolt',
+  focus1: 'i-focus', sharp7: 'i-eye', unhooked: 'i-bolt', stage5: 'i-grid', mastermind: 'i-star',
 };
 const SKINS = ['#ffe3cf', '#f3cfb3', '#e5b48f', '#c99470', '#a8714d', '#865637', '#5e3a25'];
 const HAIR_COLORS = ['#141011', '#2b2236', '#4a3022', '#7a5232', '#b98446', '#e0b25a', '#d9dce8', '#a8432f'];
@@ -519,6 +519,36 @@ function renderStats() {
   $('#tBest').textContent = String(state.bestStreak);
   $('#tTotalXp').textContent = state.totalXp.toLocaleString();
   $('#tPerfect').textContent = String(state.counters.perfect);
+  renderWorthy();
+}
+
+const VERDICT = {
+  earned: ['Earned', (c) => `Your week backs it up. You are a real ${c.title}.`],
+  close: ['Almost', (c) => { const m = c.checks.find((x) => !x.ok); return `${c.title} is nearly backed up. ${m.label}: ${m.need - m.value} more to go.`; }],
+  slipping: ['Prove it', (c) => `Your level says ${c.title}, but this week does not back it up yet. Hit the marks below to prove it.`],
+};
+
+/** Is the title earned? A straight answer from the last seven days. */
+function renderWorthy() {
+  const c = L.titleCheck(state);
+  const [word, line] = VERDICT[c.verdict];
+  $('#worthyTitle').textContent = `Are you worthy of "${c.title}"?`;
+  const v = $('#worthyVerdict');
+  v.textContent = word;
+  v.className = `worthy__verdict is-${c.verdict}`;
+  $('#worthySub').textContent = `${line(c)} Level ${c.level} asks for more each week as you climb. Brain rank: ${c.rank.name}.`;
+  $('#worthyChecks').replaceChildren(
+    ...c.checks.map((x) =>
+      h(
+        'li',
+        { class: `worthy__check${x.ok ? ' is-ok' : ''}` },
+        h('span', { class: 'worthy__mark' }, icon(x.ok ? 'i-check' : 'i-close')),
+        h('span', { class: 'worthy__label', text: x.label }),
+        h('span', { class: 'worthy__num', text: `${x.value} / ${x.need}` }),
+        h('span', { class: 'worthy__bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, Math.round((x.value / x.need) * 100))}%` })),
+      ),
+    ),
+  );
 }
 
 function renderHeatmap() {
@@ -2382,7 +2412,58 @@ function bestText(id) {
   return best == null ? 'Not played yet' : `Best: ${gameInfo(id).fmt(best)}`;
 }
 
+/** "45.0 s or faster", "Level 6 or more". */
+function goalText(id, v) {
+  return `${gameInfo(id).fmt(v)} or ${L.GAMES[id].better === 'low' ? 'faster' : 'more'}`;
+}
+
+/** Ten small dots: cleared stages filled, the current one glowing. */
+function pips(info) {
+  const wrap = h('span', { class: 'pips', 'aria-hidden': 'true' });
+  for (let i = 1; i <= L.STAGE_MAX; i += 1) wrap.append(h('i', { class: i < info.stage || info.mastered ? 'is-on' : i === info.stage ? 'is-now' : '' }));
+  return wrap;
+}
+
+function stageBadge(info) {
+  if (info.mastered) return ['Mastered', 'is-master'];
+  if (info.strikes) return [`Strike ${info.strikes} of ${L.STRIKES_TO_DROP}`, 'is-strike'];
+  if (info.stage > 1) return ['Proven', 'is-proven'];
+  return [info.peak ? 'Proven' : 'New', info.peak ? 'is-proven' : 'is-new'];
+}
+
+function renderRank() {
+  const r = L.brainRank(state);
+  $('#rankName').textContent = r.name;
+  $('#rankPts').textContent = `${r.points} / ${r.max} stage points`;
+  const span = r.next ? r.next.at - r.floor : 1;
+  $('#rankFill').style.width = `${r.next ? Math.round(((r.points - r.floor) / span) * 100) : 100}%`;
+  $('#rankSub').textContent = r.next
+    ? `${r.next.at - r.points} more stage${r.next.at - r.points === 1 ? '' : 's'} to ${r.next.name}. Your rank counts the stages you hold today, so a stage you lose costs you points.`
+    : 'The top rank. Hold your stages to keep it.';
+  $('#proofList').replaceChildren(
+    ...L.STAGED.map((id) => {
+      const g = gameInfo(id);
+      const info = L.stageInfo(state, id);
+      const [badge, cls] = stageBadge(info);
+      const next = info.mastered ? 'All ten stages cleared' : `Clear stage ${info.stage}: ${goalText(id, info.target)}`;
+      return h(
+        'li',
+        {},
+        h(
+          'button',
+          { class: 'proof__row', type: 'button', 'data-game': id, style: `--c:${g.color}` },
+          h('span', { class: 'proof__icon' }, icon(g.icon)),
+          h('span', { class: 'proof__text' }, h('b', { text: `${g.name} · stage ${info.stage}` }), h('small', { text: next })),
+          pips(info),
+          h('span', { class: `proof__badge ${cls}`, text: badge }),
+        ),
+      );
+    }),
+  );
+}
+
 function renderFocus() {
+  renderRank();
   const daily = L.dailyGames(state.day);
   const fd = L.focusDay(state);
   const n = daily.filter((g) => fd.played.includes(g)).length;
@@ -2403,7 +2484,7 @@ function renderFocus() {
           { class: `brain__item${done ? ' is-done' : ''}`, type: 'button', 'data-game': id, style: `--c:${g.color}`},
           h('span', { class: 'brain__num', text: done ? null : String(i + 1) }, done ? icon('i-check') : null),
           h('span', { class: 'brain__icon' }, icon(g.icon)),
-          h('span', { class: 'brain__text' }, h('b', { text: g.name }), h('small', { text: g.sense })),
+          h('span', { class: 'brain__text' }, h('b', { text: g.name }), h('small', { text: `${g.sense} · stage ${L.gameStage(state, id)}` })),
           h('span', { class: 'brain__go', text: done ? 'Again' : 'Play' }),
         ),
       );
@@ -2426,6 +2507,7 @@ function renderFocus() {
           ),
           h('span', { class: 'game-card__name', text: g.name }),
           h('span', { class: 'game-card__blurb', text: g.blurb }),
+          L.stageInfo(state, g.id) ? h('span', { class: 'game-card__stage' }, h('span', { text: L.stageInfo(state, g.id).mastered ? 'Mastered' : `Stage ${L.gameStage(state, g.id)}` }), pips(L.stageInfo(state, g.id))) : null,
           h('span', { class: 'game-card__foot' }, h('span', { class: 'game-card__best', text: bestText(g.id) }), sparkline(g.id)),
         ),
       ),
@@ -2445,7 +2527,7 @@ function renderFocus() {
           'button',
           { class: `sharpen__chip${done ? ' is-done' : ''}`, type: 'button', 'data-game': id, style: `--c:${g.color}`},
           h('span', { class: 'sharpen__ic' }, icon(done ? 'i-check' : g.icon)),
-          h('span', { class: 'sharpen__txt' }, h('b', { text: g.name }), h('small', { text: done ? `${g.sense} · played` : g.sense })),
+          h('span', { class: 'sharpen__txt' }, h('b', { text: g.name }), h('small', { text: done ? `${g.sense} · played` : `${g.sense} · stage ${L.gameStage(state, id)}` })),
         ),
       );
     }),
@@ -2466,6 +2548,7 @@ function openGame(id, { urge = false } = {}) {
   $('#gameTitle').textContent = g.name;
   $('#gameHow').textContent = urge ? `Good catch. Give this one minute, then see if you still want to scroll. ${g.how}` : g.how;
   $('#gameBest').textContent = bestText(id);
+  renderStageInfo(id);
   $('#gameHud').textContent = '';
   $('#gameIntro').hidden = false;
   $('#gameStage').hidden = true;
@@ -2474,8 +2557,30 @@ function openGame(id, { urge = false } = {}) {
   $('#gameStart').focus();
 }
 
+function renderStageInfo(id) {
+  const info = L.stageInfo(state, id);
+  const box = $('#gameStageInfo');
+  box.hidden = !info;
+  if (!info) return;
+  const rows = [h('p', { class: 'stageinfo__head' }, h('b', { text: `Stage ${info.stage} of ${L.STAGE_MAX}` }), pips(info))];
+  rows.push(h('p', { class: 'stageinfo__row' }, h('span', { text: info.mastered ? 'Mastered. Stay sharp:' : 'Clear it:' }), h('b', { text: goalText(id, info.target) })));
+  if (info.keep != null)
+    rows.push(
+      h(
+        'p',
+        { class: `stageinfo__row${info.strikes ? ' is-strike' : ''}` },
+        h('span', { text: 'Keep it:' }),
+        h('b', { text: goalText(id, info.keep) }),
+        info.strikes ? h('small', { text: ` strike ${info.strikes} of ${L.STRIKES_TO_DROP}` }) : null,
+      ),
+    );
+  rows.push(h('p', { class: 'stageinfo__note', text: stageNote(id, info.stage) }));
+  box.replaceChildren(...rows);
+}
+
 function beginGame() {
   const id = game.id;
+  game.tier = L.gameStage(state, id);
   $('#gameIntro').hidden = true;
   $('#gameResult').hidden = true;
   const stage = $('#gameStage');
@@ -2495,6 +2600,7 @@ function beginGame() {
       }
     },
     sfx: (name) => sound.play(name),
+    tier: L.stageInfo(state, id) ? game.tier : 1,
   });
 }
 
@@ -2510,8 +2616,10 @@ function finishGame(id, score, summary) {
   stop();
   const urge = game.urge;
   game.urge = false;
-  const res = L.recordGame(state, id, score, { urge });
+  const rankBefore = L.brainRank(state);
+  const res = L.recordGame(state, id, score, { urge, stage: L.stageInfo(state, id) ? game.tier : null });
   const g = gameInfo(id);
+  $('#resStage').hidden = true;
   $('#gameStage').hidden = true;
   $('#gameResult').hidden = false;
   if (!res.ok) {
@@ -2530,23 +2638,48 @@ function finishGame(id, score, summary) {
   $('#resScore').textContent = g.fmt(score);
   $('#resUnit').textContent = !first && !calmGame ? `${g.unit} · best ${g.fmt(state.focus.best[id])}` : g.unit;
   $('#resSummary').textContent = summary;
+  const st = res.stage;
+  if (st) {
+    const box = $('#resStage');
+    box.hidden = false;
+    box.className = `game__stageres is-${st.kind}`;
+    const nextInfo = L.stageInfo(state, id);
+    const text = {
+      cleared: () => st.mastered ? [`Stage ${st.stage} cleared`, `You have mastered ${g.name}. Keep hitting ${goalText(id, st.target)} to stay on top.`] : [`Stage ${st.stage} cleared`, `Stage ${st.next} is unlocked and starts harder. Clear it with ${goalText(id, nextInfo.target)}.`],
+      held: () => [`Stage ${st.stage} held`, `To clear it you need ${goalText(id, st.target)}.`],
+      strike: () => [`Strike ${st.strikes} of ${L.STRIKES_TO_DROP}`, `That was under your stage ${st.stage} bar of ${goalText(id, st.keep)}. Hit it next time to keep your stage.`],
+      dropped: () => [`Back to stage ${st.stage}`, `Three misses in a row under the bar. Win stage ${st.from} back with ${goalText(id, nextInfo.target)}.`],
+    }[st.kind]();
+    box.replaceChildren(h('b', { text: text[0] }), h('span', { text: text[1] }));
+    if (st.kind === 'cleared') {
+      $('#resKicker').textContent = st.mastered ? 'Mastered' : 'Stage cleared';
+      $('#resKicker').classList.add('is-best');
+    }
+  }
   const fd = L.focusDay(state);
   const lines = [];
   if (res.xp) lines.push(h('span', { class: 'xp-pill', text: `+${res.xp} XP` }));
   if (res.brain) lines.push(h('span', { class: 'reward-line', text: `Brain workout complete: +${L.BRAIN_MIND} Mind` }));
+  if (st?.xp) lines.push(h('span', { class: 'reward-line', text: `First clear of stage ${st.stage}: +${st.xp} XP, +${st.mind} Mind` }));
   if (urge) lines.push(h('span', { class: 'reward-line', text: `Urge swapped (${fd.urges} today)` }));
   if (!res.xp && !urge) lines.push(h('span', { class: 'reward-line muted', text: 'XP is paid on the first play of each game a day.' }));
   $('#resReward').replaceChildren(...lines);
   const nx = urge ? null : nextDaily();
   $('#resNext').dataset.next = nx || '';
   $('#resNext span').textContent = nx ? `Next: ${gameInfo(nx).name}` : urge ? 'Back to my day' : 'Done';
-  announce(`${g.name}: ${g.fmt(score)}. ${res.best && !first ? 'New best. ' : ''}${res.xp ? `Plus ${res.xp} XP.` : ''}`);
-  sound.play(res.brain || (res.best && !first) ? 'achievement' : 'complete');
+  announce(`${g.name}: ${g.fmt(score)}. ${res.best && !first ? 'New best. ' : ''}${st ? `${$('#resStage b').textContent}. ` : ''}${res.xp ? `Plus ${res.xp} XP.` : ''}`);
+  const rankAfter = L.brainRank(state);
+  if (rankAfter.index !== rankBefore.index) {
+    const up = rankAfter.index > rankBefore.index;
+    toast(up ? { title: `New brain rank: ${rankAfter.name}`, body: `${rankAfter.points} stage points. Hold your stages to keep it.`, icon: 'i-star', kind: 'ach' } : { title: `Brain rank down to ${rankAfter.name}`, body: 'You lost a stage. Win it back to climb again.', icon: 'i-focus', kind: 'warn' });
+  }
+  sound.play(st?.kind === 'cleared' ? 'level' : res.brain || (res.best && !first) ? 'achievement' : st?.kind === 'dropped' ? 'undo' : 'complete');
   fx.replay($('#gameResult'), 'is-in', 700);
   $('#resNext').focus({ preventScroll: true });
   requestAnimationFrame(() => {
     const r = $('#resScore').getBoundingClientRect();
-    if (res.best && !first) fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#ffffff', '#a78bfa'], size: 260 });
+    if (st?.kind === 'cleared') fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#fbbf24', '#ffffff'], size: 320 });
+    else if (res.best && !first) fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#ffffff', '#a78bfa'], size: 260 });
     else if (res.brain) fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#22d3ee', '#ffffff'], size: 300 });
     else fx.ring(r.left + r.width / 2, r.top + r.height / 2, { color: g.color, size: 140, life: 40, width: 3 });
     if (res.xp || res.best) {
@@ -2557,6 +2690,7 @@ function finishGame(id, score, summary) {
   renderFocus();
   renderLevel();
   renderStats();
+  if (st?.kind === 'cleared') fx.replay($('#resStage'), 'is-pop', 900);
   renderHeatmap();
   renderAchievements();
   renderHome();

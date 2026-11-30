@@ -1,7 +1,7 @@
 // Focus games: short rounds that train one sense each. Every game draws into a stage element and
 // reports back through `api`: hud(text) for the status line, done(score, summary) when it ends,
-// tone(freq, seconds) for the hearing game, sfx(name) for feedback sounds.
-// start() returns a function that stops the game (timers, listeners) when the player leaves.
+// tone(freq, seconds) for the hearing game, sfx(name) for feedback sounds, and tier: the stage (1 to 10).
+// A higher stage starts each game harder. start() returns a function that stops the game when the player leaves.
 
 export const GAME_INFO = [
   {
@@ -83,6 +83,28 @@ export const GAME_INFO = [
   },
 ];
 export const gameInfo = (id) => GAME_INFO.find((g) => g.id === id);
+
+/** What a stage adds, in a few words, for the intro screen. */
+export function stageNote(id, tier) {
+  switch (id) {
+    case 'reflex':
+      return tier >= 3 ? 'Watch out: a red decoy flash can appear. Do not tap it.' : 'Just you and the glow.';
+    case 'pattern':
+      return tier > 1 ? `You start at level ${patternStart(tier)} and the tiles flash for less time.` : 'You start at level 1.';
+    case 'ink':
+      return tier >= 7 ? 'The buttons move every turn and lose their colour dots.' : tier >= 4 ? 'The buttons move to new places every turn.' : 'The buttons stay put.';
+    case 'hunt':
+      return tier >= 7 ? 'Numbers come in mixed sizes, angles and colours.' : tier >= 4 ? 'Numbers come in mixed sizes and angles.' : 'Plain numbers in a 5 by 5 grid.';
+    case 'spot':
+      return tier > 1 ? 'The shades start closer together and the grid is bigger.' : 'The shades start far apart.';
+    case 'pitch':
+      return `The first two notes are ${pitchStart(tier).toFixed(1)}% apart.`;
+    default:
+      return '';
+  }
+}
+const patternStart = (tier) => 1 + Math.floor((tier - 1) * 0.7);
+const pitchStart = (tier) => 12 * Math.pow(0.86, tier - 1);
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -177,6 +199,8 @@ function reflex(stage, api) {
   let mode = 'idle';
   let t0 = 0;
   let wait = 0;
+  const tier = api.tier || 1;
+  const decoyChance = tier >= 3 ? Math.min(0.4, 0.1 + (tier - 3) * 0.045) : 0;
   const hud = () => api.hud(`Tap ${Math.min(times.length + 1, ROUNDS)} of ${ROUNDS}`);
   function arm() {
     mode = 'wait';
@@ -184,22 +208,37 @@ function reflex(stage, api) {
     big.textContent = 'Wait for the glow';
     small.textContent = 'Keep your finger ready';
     hud();
-    wait = L.later(() => {
+    const go = () => {
       mode = 'go';
       pad.className = 'reflex is-go';
       big.textContent = 'Tap!';
       small.textContent = '';
       t0 = performance.now();
-    }, rand(1100, 3200));
+    };
+    wait = L.later(() => {
+      if (Math.random() >= decoyChance) return go();
+      // a decoy: red, not the glow. Hold still, and the real one follows.
+      mode = 'decoy';
+      pad.className = 'reflex is-decoy';
+      big.textContent = 'Not this one';
+      small.textContent = '';
+      wait = L.later(() => {
+        mode = 'wait';
+        pad.className = 'reflex is-wait';
+        big.textContent = 'Wait for the glow';
+        wait = L.later(go, rand(500, 1500));
+      }, 650);
+    }, rand(1000, 3200));
   }
   function hit(e) {
     e.preventDefault();
-    if (mode === 'wait') {
+    if (mode === 'wait' || mode === 'decoy') {
       L.cancel(wait);
+      const decoy = mode === 'decoy';
       mode = 'early';
       pad.className = 'reflex is-early';
-      big.textContent = 'Too soon';
-      small.textContent = 'That one does not count. Wait for the glow.';
+      big.textContent = decoy ? 'That was a decoy' : 'Too soon';
+      small.textContent = decoy ? 'Only the glow counts. Try again.' : 'That one does not count. Wait for the glow.';
       api.sfx('error');
       L.later(arm, 1100);
     } else if (mode === 'go') {
@@ -229,7 +268,9 @@ function reflex(stage, api) {
 /* ---------- Pattern: visual memory ---------- */
 function pattern(stage, api) {
   const L = life();
-  let level = 1;
+  const tier = api.tier || 1;
+  let level = patternStart(tier);
+  const flash = 1 - (tier - 1) * 0.04;
   let lives = 3;
   const grid = el('div', 'cells');
   stage.append(grid);
@@ -259,7 +300,7 @@ function pattern(stage, api) {
       open = true;
       hud(' · your turn');
       cells[0].focus({ preventScroll: true });
-    }, 350 + 800 + count * 140);
+    }, 350 + Math.round((800 + count * 140) * flash));
     grid.onclick = (e) => {
       const b = e.target.closest('.cell');
       if (!b || !open || b.classList.contains('is-hit')) return;
@@ -286,7 +327,7 @@ function pattern(stage, api) {
         pick.forEach((k) => cells[k].classList.contains('is-hit') || cells[k].classList.add('is-show'));
         hud();
         L.later(() => {
-          if (lives <= 0) api.done(level - 1, level > 1 ? `You cleared ${level - 1} level${level === 2 ? '' : 's'}, up to ${level + 1} tiles at once.` : 'Nothing cleared this time. Try again.');
+          if (lives <= 0) api.done(level - 1, level > 1 ? `You got up to level ${level - 1}, with ${level + 1} tiles at once.` : 'Nothing cleared this time. Try again.');
           else round();
         }, 1100);
       }
@@ -308,6 +349,8 @@ const INKS = [
 ];
 function ink(stage, api) {
   const L = life();
+  const tier = api.tier || 1;
+  const same = Math.max(0.08, 0.27 - tier * 0.02);
   const MS = 30000;
   let right = 0;
   let wrong = 0;
@@ -324,13 +367,14 @@ function ink(stage, api) {
     b.append(el('span', 'ink__sw'), el('span', null, k.name), el('kbd', null, String(i + 1)));
     btns.append(b);
   });
+  if (tier >= 7) btns.classList.add('is-plain');
   stage.append(word, btns);
   let last = -1;
   function next() {
     let w;
     do {
       w = randInt(4);
-      answer = Math.random() < 0.25 ? w : (w + 1 + randInt(3)) % 4;
+      answer = Math.random() < same ? w : (w + 1 + randInt(3)) % 4;
     } while (w * 4 + answer === last);
     last = w * 4 + answer;
     word.textContent = INKS[w].name.toUpperCase();
@@ -339,6 +383,7 @@ function ink(stage, api) {
     word.classList.remove('is-pop');
     void word.offsetWidth;
     word.classList.add('is-pop');
+    if (tier >= 4) shuffle([...btns.children]).forEach((b) => btns.append(b));
   }
   function pickIt(i) {
     if (over) return;
@@ -384,10 +429,16 @@ function hunt(stage, api) {
   let misses = 0;
   const grid = el('div', 'cells cells--nums');
   grid.style.setProperty('--n', 5);
+  const tier = api.tier || 1;
   shuffle([...Array(N).keys()].map((i) => i + 1)).forEach((v) => {
-    const b = el('button', 'cell cell--num', String(v));
+    const b = el('button', 'cell cell--num');
     b.type = 'button';
     b.dataset.v = v;
+    b.setAttribute('aria-label', String(v));
+    const t = el('span', 'cell__n', String(v));
+    if (tier >= 4) t.style.transform = `rotate(${Math.round(rand(-30, 30))}deg) scale(${rand(0.75, 1.4).toFixed(2)})`;
+    if (tier >= 7) b.style.setProperty('--tint', `hsl(${randInt(360)} 70% 60% / 0.16)`);
+    b.append(t);
     grid.append(b);
   });
   stage.append(grid);
@@ -422,14 +473,15 @@ function hunt(stage, api) {
 /* ---------- Spot it: colour discrimination ---------- */
 function spot(stage, api) {
   const L = life();
+  const boost = ((api.tier || 1) - 1) * 1.5;
   let level = 1;
   let lives = 3;
   let over = false;
   const grid = el('div', 'cells cells--spot');
   stage.append(grid);
   function round() {
-    const n = Math.min(7, 2 + Math.floor((level + 1) / 2.4));
-    const diff = Math.max(2.5, 20 - level * 1.35);
+    const n = Math.min(8, 2 + Math.floor((level + boost + 1) / 2.4));
+    const diff = Math.max(1.6, 20 - (level + boost) * 1.35);
     const hue = randInt(360);
     const sat = rand(45, 70);
     const lig = rand(42, 58);
@@ -490,7 +542,8 @@ function pitch(stage, api) {
   const L = life();
   let lives = 3;
   let score = 0;
-  let pct = 12;
+  const start = pitchStart(api.tier || 1);
+  let pct = start;
   let finest = null;
   let up = true;
   let base = 440;
@@ -541,12 +594,12 @@ function pitch(stage, api) {
       finest = finest == null ? pct : Math.min(finest, pct);
       msg.textContent = `Right, it was ${up ? 'higher' : 'lower'}.`;
       api.sfx('add');
-      pct = Math.max(0.4, pct * 0.78);
+      pct = Math.max(0.3, pct * 0.78);
     } else {
       lives -= 1;
       msg.textContent = `It was ${up ? 'higher' : 'lower'}.`;
       api.sfx('error');
-      pct = Math.min(12, pct * 1.35);
+      pct = Math.min(start, pct * 1.35);
     }
     hud();
     L.later(() => {

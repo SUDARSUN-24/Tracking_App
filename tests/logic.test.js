@@ -471,14 +471,15 @@ test('games pay XP once a day each, the brain workout once, urges up to five a d
   const day = '2026-11-30';
   const s = L.defaultState(day);
   const [g1, g2, g3] = L.dailyGames(day);
-  const r1 = L.recordGame(s, g1, 5, { today: day });
+  const miss = (id) => (L.GAMES[id].better === 'low' ? 999 : 0); // scores that clear no stage
+  const r1 = L.recordGame(s, g1, miss(g1), { today: day });
   assert.equal(r1.xp, L.GAME_XP);
   assert.equal(r1.best, true);
   assert.ok(s.achievements.focus1);
-  assert.equal(L.recordGame(s, g1, 6, { today: day }).xp, 0, 'second play of the same game');
-  L.recordGame(s, g2, 5, { today: day });
+  assert.equal(L.recordGame(s, g1, miss(g1), { today: day }).xp, 0, 'second play of the same game');
+  L.recordGame(s, g2, miss(g2), { today: day });
   const mind = s.stats.mind;
-  const r3 = L.recordGame(s, g3, 5, { today: day });
+  const r3 = L.recordGame(s, g3, miss(g3), { today: day });
   assert.equal(r3.brain, true);
   assert.equal(r3.xp, L.GAME_XP + L.BRAIN_XP);
   assert.equal(s.stats.mind, mind + L.BRAIN_MIND);
@@ -515,7 +516,7 @@ test('focus data survives a save and junk is cleaned out', () => {
   assert.deepEqual(junk.focus.best, { hunt: 12.5 });
   assert.deepEqual(junk.focus.scores, { spot: [['2026-11-30', 3]] });
   assert.deepEqual(junk.focus.days, { '2026-11-30': { played: ['spot'], urges: 0 } });
-  assert.deepEqual(L.normalize({ v: 2 }, '2026-11-30').focus, { best: {}, scores: {}, days: {} });
+  assert.deepEqual(L.normalize({ v: 2 }, '2026-11-30').focus, { best: {}, scores: {}, days: {}, stage: {}, peak: {}, strikes: {} });
 });
 
 test('glow effects are on by default and the choice is kept', () => {
@@ -523,4 +524,84 @@ test('glow effects are on by default and the choice is kept', () => {
   const off = L.normalize({ ...L.defaultState('2026-11-30'), settings: { sound: true, effects: false } }, '2026-11-30');
   assert.equal(off.settings.effects, false);
   assert.equal(L.normalize({ v: 2 }, '2026-11-30').settings.effects, true);
+});
+
+test('clearing a stage target unlocks the next, harder stage and pays once', () => {
+  const s = L.defaultState('2026-11-30');
+  assert.equal(L.stageInfo(s, 'ink').stage, 1);
+  assert.equal(L.stageInfo(s, 'breathe'), null);
+  const mind = s.stats.mind;
+  const r = L.recordGame(s, 'ink', 10, { stage: 1 });
+  assert.equal(r.stage.kind, 'cleared');
+  assert.equal(r.stage.next, 2);
+  assert.equal(r.stage.xp, L.stageXp(1));
+  assert.equal(r.xp, L.GAME_XP + L.stageXp(1));
+  assert.equal(s.stats.mind, mind + L.STAGE_MIND);
+  assert.equal(L.stageInfo(s, 'ink').target, L.STAGE_TARGET.ink[1]);
+  assert.equal(L.stageInfo(s, 'ink').keep, L.STAGE_TARGET.ink[0]);
+  // a game started at an old stage does not move anything
+  assert.equal(L.recordGame(s, 'ink', 99, { stage: 1 }).stage, null);
+  // lower-is-better games clear by going under the target
+  assert.equal(L.recordGame(s, 'reflex', 421).stage.kind, 'held');
+  assert.equal(L.recordGame(s, 'reflex', 420).stage.kind, 'cleared');
+  assert.equal(L.gameStage(s, 'reflex'), 2);
+});
+
+test('missing the bar below your stage three times in a row drops you back, and re-clearing pays nothing', () => {
+  const s = L.defaultState('2026-11-30');
+  L.recordGame(s, 'pitch', 6);
+  assert.equal(L.gameStage(s, 'pitch'), 2);
+  assert.equal(L.recordGame(s, 'pitch', 2).stage.kind, 'strike');
+  assert.equal(L.recordGame(s, 'pitch', 6).stage.kind, 'held', 'meeting the keep bar clears the strikes');
+  assert.equal(L.stageInfo(s, 'pitch').strikes, 0);
+  L.recordGame(s, 'pitch', 1);
+  assert.equal(L.recordGame(s, 'pitch', 1).stage.strikes, 2);
+  const drop = L.recordGame(s, 'pitch', 1).stage;
+  assert.equal(drop.kind, 'dropped');
+  assert.equal(L.gameStage(s, 'pitch'), 1);
+  const again = L.recordGame(s, 'pitch', 9).stage;
+  assert.equal(again.kind, 'cleared');
+  assert.equal(again.xp, 0, 'stage 1 was already cleared once');
+  // the last stage stays put and counts as mastered
+  s.focus.stage.spot = L.STAGE_MAX;
+  s.focus.peak.spot = L.STAGE_MAX - 1;
+  const top = L.recordGame(s, 'spot', 30).stage;
+  assert.equal(top.mastered, true);
+  assert.equal(L.stageInfo(s, 'spot').mastered, true);
+  assert.equal(L.gameStage(s, 'spot'), L.STAGE_MAX);
+});
+
+test('stages survive a save and bad stage data is cleaned', () => {
+  const s = L.defaultState('2026-11-30');
+  L.recordGame(s, 'hunt', 30);
+  L.recordGame(s, 'hunt', 99);
+  const back = L.normalize(JSON.parse(JSON.stringify(s)), '2026-11-30');
+  assert.deepEqual(back.focus.stage, { hunt: 2 });
+  assert.deepEqual(back.focus.peak, { hunt: 1 });
+  assert.deepEqual(back.focus.strikes, { hunt: 1 });
+  const junk = L.normalize({ ...JSON.parse(JSON.stringify(s)), focus: { stage: { hunt: 9, ink: 'x', breathe: 4 }, peak: { hunt: 2 }, strikes: { hunt: 50 } } }, '2026-11-30');
+  assert.deepEqual(junk.focus.stage, { hunt: 3 }, 'a stage can only be one past the best cleared');
+  assert.deepEqual(junk.focus.strikes, { hunt: L.STRIKES_TO_DROP - 1 });
+});
+
+test('brain rank comes from the stages you hold, and the title check asks more of higher levels', () => {
+  const s = L.defaultState('2026-11-30');
+  assert.equal(L.brainRank(s).name, 'Rookie');
+  for (const id of L.STAGED) s.focus.stage[id] = 3;
+  assert.equal(L.brainRank(s).points, 12);
+  assert.equal(L.brainRank(s).name, 'Sharp');
+  for (const id of L.STAGED) Object.assign(s.focus, { stage: { ...s.focus.stage, [id]: 10 }, peak: { ...s.focus.peak, [id]: 10 } });
+  assert.equal(L.brainRank(s).name, 'Mastermind');
+  assert.equal(L.brainRank(s).next, null);
+  const t = L.defaultState('2026-11-30');
+  let c = L.titleCheck(t, '2026-11-30');
+  assert.equal(c.verdict, 'slipping');
+  for (let i = 0; i < 4; i += 1) t.history[L.addDays('2026-11-30', -i)] = { xp: 20, done: 2 };
+  t.focus.days['2026-11-30'] = { played: ['ink'], urges: 0, done: true };
+  c = L.titleCheck(t, '2026-11-30');
+  assert.equal(c.verdict, 'earned');
+  t.level = 12;
+  c = L.titleCheck(t, '2026-11-30');
+  assert.equal(c.title, 'Champion');
+  assert.notEqual(c.verdict, 'earned', 'a higher title needs more proof');
 });
