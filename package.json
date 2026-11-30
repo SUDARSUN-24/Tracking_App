@@ -1,6 +1,6 @@
 {
   "name": "levelup-daily",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "private": true,
   "description": "A habit tracker that plays like an RPG. Plain HTML, CSS and JavaScript, no build step.",
   "type": "module",

@@ -59,7 +59,17 @@ function tick(t) {
     ctx.shadowBlur = p.s * 1.6;
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (p.shape === 'spark') {
+    if (p.shape === 'ring') {
+      // an expanding ring of light: fast at first, then easing out as it fades
+      const t = 1 - p.life / p.life0;
+      const e = 1 - Math.pow(1 - t, 3);
+      ctx.globalAlpha = Math.max(0, (1 - t) * p.a);
+      ctx.lineWidth = Math.max(0.5, p.w * (1 - t * 0.7));
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(0.1, p.r0 + (p.s - p.r0) * e), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (p.shape === 'spark') {
       // a short streak along the direction of travel
       ctx.rotate(Math.atan2(p.vy, p.vx));
       ctx.lineWidth = Math.max(1, p.s / 4);
@@ -114,6 +124,54 @@ export const fx = {
         shape: SHAPES[i % 3],
       });
     }
+    run();
+  },
+
+  /** A ring of light that spreads from (x, y), like a ripple on water. */
+  ring(x, y, { color = '#c4b5fd', size = 56, life = 30, width = 2.4, alpha = 0.9, from = 4 } = {}) {
+    if (calm()) return;
+    ensureCanvas();
+    parts.push({ x, y, vx: 0, vy: 0, g: 0, drag: 1, s: size, r0: from, w: width, a: alpha, c: color, life, life0: life, rot: 0, vr: 0, shape: 'ring' });
+    run();
+  },
+
+  /** A tap: one small ring and a few sparks. */
+  tap(x, y, color = '#c4b5fd') {
+    if (calm()) return;
+    this.ring(x, y, { color, size: 42, life: 24, width: 2 });
+    this.burst(x, y, { colors: [color, '#ffffff'], count: 6, speed: 3.2 });
+  },
+
+  /** A big win: rings that roll out one after another, a burst and a flash of colour. */
+  shockwave(x, y, { colors = ['#a78bfa', '#22d3ee', '#ffffff'], size = 240, flash = true } = {}) {
+    if (calm()) return;
+    colors.slice(0, 3).forEach((c, i) => {
+      setTimeout(() => this.ring(x, y, { color: c, size: size * (1 - i * 0.18), life: 46 + i * 6, width: 4 - i, alpha: 0.85, from: 10 }), i * 90);
+    });
+    this.burst(x, y, { colors, count: 44, speed: 8.5 });
+    if (flash) this.flash(x, y, colors[0]);
+  },
+
+  /** A soft flash of light over the screen, centred on (x, y). */
+  flash(x = window.innerWidth / 2, y = window.innerHeight / 2, color = '#a78bfa') {
+    if (calm()) return;
+    const el = document.createElement('span');
+    el.className = 'fx-flash';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.setProperty('--fx', `${x}px`);
+    el.style.setProperty('--fy', `${y}px`);
+    el.style.setProperty('--fc', color);
+    (document.querySelector('dialog[open]') || document.body).appendChild(el);
+    const done = () => el.remove();
+    el.addEventListener('animationend', done, { once: true });
+    setTimeout(done, 1200);
+  },
+
+  /** A faint ember left behind by the pointer. */
+  trail(x, y, color) {
+    if (calm() || parts.length > 160) return;
+    ensureCanvas();
+    parts.push({ x, y, vx: (Math.random() - 0.5) * 0.6, vy: -0.4 - Math.random() * 0.5, g: 0, drag: 0.98, s: 3 + Math.random() * 3, c: color, life: 22 + Math.random() * 12, rot: 0, vr: 0, shape: 'dot' });
     run();
   },
 

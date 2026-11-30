@@ -252,7 +252,7 @@ export function defaultState(today = dayKey()) {
     nextGoalId: 1,
     journal: {},
     focus: { best: {}, scores: {}, days: {} },
-    settings: { sound: true, portrait: 'photo' },
+    settings: { sound: true, portrait: 'photo', effects: true },
   };
 }
 
@@ -322,6 +322,7 @@ export function normalize(raw, today = dayKey()) {
   s.bestStreak = int(raw.bestStreak);
   s.settings.sound = raw.settings?.sound !== false;
   s.settings.portrait = raw.settings?.portrait === 'hero' ? 'hero' : 'photo';
+  s.settings.effects = raw.settings?.effects !== false;
 
   if (Array.isArray(raw.quests)) {
     const seen = new Set();

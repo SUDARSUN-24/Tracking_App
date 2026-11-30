@@ -517,3 +517,10 @@ test('focus data survives a save and junk is cleaned out', () => {
   assert.deepEqual(junk.focus.days, { '2026-11-30': { played: ['spot'], urges: 0 } });
   assert.deepEqual(L.normalize({ v: 2 }, '2026-11-30').focus, { best: {}, scores: {}, days: {} });
 });
+
+test('glow effects are on by default and the choice is kept', () => {
+  assert.equal(L.defaultState('2026-11-30').settings.effects, true);
+  const off = L.normalize({ ...L.defaultState('2026-11-30'), settings: { sound: true, effects: false } }, '2026-11-30');
+  assert.equal(off.settings.effects, false);
+  assert.equal(L.normalize({ v: 2 }, '2026-11-30').settings.effects, true);
+});

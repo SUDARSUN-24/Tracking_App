@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import { avatarSVG } from './avatar.js';
 import { fx, sound, calm, note } from './fx.js';
 import { GAME_INFO, gameInfo, startGame } from './games.js';
+import { glow } from './glow.js';
 import { loadModel, measure, toParams, median, sampleColors, shapeSample, buildMesh, meshRatios } from './scan.js';
 import { loadPhoto, savePhoto, deletePhoto, renderPhoto, capturePhoto, sharpness } from './photo.js';
 
@@ -117,6 +118,7 @@ function save() {
 }
 
 sound.enabled = state.settings.sound;
+glow.set(state.settings.effects);
 
 /* ---------- small helpers ---------- */
 
@@ -624,6 +626,9 @@ function completeFlow(id, btn, li) {
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;
   fx.burst(cx, cy, { colors: [cat.color, '#a78bfa', '#22d3ee', '#ffffff'] });
+  fx.ring(cx, cy, { color: cat.color, size: 120, life: 40, width: 3 });
+  fx.ring(cx, cy, { color: '#ffffff', size: 70, life: 30, width: 1.5 });
+  fx.replay($('#xpBar'), 'surge', 1000);
   fx.floatText(cx, cy - 14, `+${reward.xp} XP`, 'xp');
   setTimeout(() => fx.floatText(cx + 26, cy - 4, `+${reward.gold}`, 'gold'), 140);
   sound.play('complete');
@@ -660,6 +665,7 @@ function completeFlow(id, btn, li) {
     setTimeout(() => {
       toast({ title: 'Perfect day!', body: `Every quest done. Bonus +${L.PERFECT_DAY_GOLD} gold.`, icon: 'i-star', kind: 'ach' });
       fx.confetti({ count: 110 });
+      fx.shockwave(window.innerWidth / 2, window.innerHeight / 2, { size: Math.max(window.innerWidth, window.innerHeight) * 0.6 });
       renderGold();
     }, delay);
     delay += 400;
@@ -801,7 +807,11 @@ function showLevelUp(levels) {
   sound.play('level');
   // Wait for the pop-in to finish: while a dialog is animating, it is the reference box for the effects layer.
   setTimeout(() => {
-    if ($('#levelDialog').open) fx.confetti();
+    if ($('#levelDialog').open) {
+      fx.confetti();
+      const r = $('#lvNum').getBoundingClientRect();
+      fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { size: 320 });
+    }
   }, 650);
 }
 
@@ -1149,11 +1159,24 @@ function setSound(on) {
   if (on) sound.play('click');
 }
 
+function setEffects(want) {
+  state.settings.effects = want;
+  save();
+  glow.set(want);
+  $('#fxToggle').checked = want;
+  if (want) {
+    const r = $('#fxToggle').getBoundingClientRect();
+    fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { size: 160, flash: false });
+  }
+}
+$('#fxToggle').addEventListener('change', (e) => setEffects(e.target.checked));
+
 $('#soundBtn').addEventListener('click', () => setSound(!sound.enabled));
 $('#soundToggle').addEventListener('change', (e) => setSound(e.target.checked));
 
 $('#settingsBtn').addEventListener('click', () => {
   $('#soundToggle').checked = sound.enabled;
+  $('#fxToggle').checked = state.settings.effects;
   $('#resetConfirm').hidden = true;
   $('#resetBtn').hidden = false;
   openDialog($('#settingsDialog'));
@@ -1186,6 +1209,7 @@ $('#importFile').addEventListener('change', async (e) => {
     next.onboarded = true;
     state = next;
     sound.enabled = state.settings.sound;
+    glow.set(state.settings.effects);
     save();
     Object.assign(shown, { level: state.level, xp: state.xp, gold: state.gold });
     $('#settingsDialog').close();
@@ -1210,6 +1234,7 @@ $('#resetNo').addEventListener('click', () => {
 $('#resetYes').addEventListener('click', () => {
   state = L.defaultState(L.dayKey());
   state.settings.sound = sound.enabled;
+  state.settings.effects = !document.body.classList.contains('fx-off');
   undoState?.dismiss();
   undoState = null;
   save();
@@ -2293,6 +2318,9 @@ function setTab(tab) {
     else b.removeAttribute('aria-current');
   });
   moveDockGlow();
+  glow.warp();
+  const db = $(`.dock [data-tab="${tab}"]`);
+  if (db) fx.replay(db, 'is-pop', 520);
   window.scrollTo({ top: 0, behavior: 'auto' });
   if (tab === 'you') renderGlow();
   if (tab === 'journal') renderJournal();
@@ -2300,6 +2328,7 @@ function setTab(tab) {
   if (tab === 'focus') renderFocus();
   if (tab === 'home') renderHome();
   stagger($(`#${tab}`));
+  if (!calm()) fx.replay($(`#${tab} .view__title`), 'flare-in', 1150);
 }
 $$('.dock [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 $$('[data-go]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.go)));
@@ -2517,6 +2546,9 @@ function finishGame(id, score, summary) {
   $('#resNext').focus({ preventScroll: true });
   requestAnimationFrame(() => {
     const r = $('#resScore').getBoundingClientRect();
+    if (res.best && !first) fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#ffffff', '#a78bfa'], size: 260 });
+    else if (res.brain) fx.shockwave(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#22d3ee', '#ffffff'], size: 300 });
+    else fx.ring(r.left + r.width / 2, r.top + r.height / 2, { color: g.color, size: 140, life: 40, width: 3 });
     if (res.xp || res.best) {
       fx.burst(r.left + r.width / 2, r.top + r.height / 2, { colors: [g.color, '#ffffff', '#a78bfa'], count: res.brain ? 60 : 30 });
       if (res.xp) fx.floatText(r.left + r.width / 2, r.top - 8, `+${res.xp} XP`, 'xp');

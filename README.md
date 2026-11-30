@@ -43,6 +43,7 @@ Free, no account, no tracking, and it works offline once loaded. Your progress a
 - **Streaks.** Each day in a row with at least one quest done adds +2% XP, up to +20%. Finish every quest in a day (three or more) for a Perfect Day bonus of 25 gold.
 - **23 achievements** (including reaching a goal, journaling on 7 days, finishing the brain workout on 7 days and swapping 10 urges to scroll), an activity heatmap for the last 17 weeks, and a level-up screen with glowing sparks.
 - **A new day starts at midnight.** Daily quests come back, finished one-time quests are cleared, and body-care goals start fresh.
+- **Glow effects.** Glowing stars drift behind the app and lean toward your pointer, a soft light follows your cursor, and card edges light up under it. Every tap sends out a ring of light. The featured cards have a neon line that travels around their edge, the game cards tilt toward you, and each screen's title flares as it opens. Finishing a task sends a shockwave, a new best score or a level-up rolls out rings of light, and the XP bar surges. Turn it all off in Settings with "Glow effects".
 - **Backups.** Save your progress as a file and load it on another device.
 
 ## Built with
@@ -60,15 +61,15 @@ Plain HTML, CSS and JavaScript (ES modules), no framework and no build step.
 
 ## Quality
 
-- **35 unit tests** for the game rules (including the Focus games: daily picks, XP once a day, best scores, saving): XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
-- **128 browser checks** run with Playwright. They cover:
+- **36 unit tests** for the game rules (including the Focus games: daily picks, XP once a day, best scores, saving): XP and levels, streaks and bonuses, the day rollover, perfect days, achievements, goals, the journal, body-care rewards, how habits build and fade on the portrait, face shapes, the scanned face mesh, input cleaning and loading old saves. Run them with `npm test` (Node 20+).
+- **140 browser checks** run with Playwright. They cover:
   - creating a hero, completing tasks, undo and levelling up;
   - the dock, the Pending / Done / All switch, goals (adding, stepping, reaching, deleting and undo) and the journal (saving, updating and reloading);
   - the new-day reset;
   - body-care logging, the guided workout, and the camera scan with a test camera;
   - taking, showing, previewing, switching and deleting the photo;
   - playing all seven Focus games to the end, the brain workout bonus, the scroll swap, leaving a game early, and scores surviving a reload;
-  - phone layouts and reduced motion;
+  - the glow layer (stars, lit card edges, tilt, the Glow effects switch surviving a reload), phone layouts and reduced motion;
   - carrying over data from the first version of the app.
 - **Accessibility:**
   - every screen and dialog passes an axe-core scan with no violations;
@@ -103,7 +104,8 @@ js/scan.js             face scan: 3D-straightened outlines and colours
 js/photo.js            your photo: capture, storage, habit warp and the glow-up retouch
 js/glow-worker.js      draws the glow-up off the main thread
 js/games.js            the seven Focus games
-js/fx.js               glowing particles, floating text, sound
+js/fx.js               glowing particles, rings, shockwaves, floating text, sound
+js/glow.js             starfield, pointer light, lit card edges, tap rings, tilt
 js/app.js              rendering and interaction
 sw.js                  offline cache
 tests/logic.test.js    unit tests
