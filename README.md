@@ -1,5 +1,7 @@
 # LevelUp Daily
 
+[![Tests](https://github.com/SUDARSUN-24/Tracking_App/actions/workflows/tests.yml/badge.svg)](https://github.com/SUDARSUN-24/Tracking_App/actions/workflows/tests.yml)
+
 **A habit tracker that plays like an RPG.** Your real-life habits are tasks. Finish one and you earn XP and gold, level up, keep a streak going and unlock achievements. Take one photo of your face and the app shows what your water, sleep, workouts and skincare do to it over the weeks.
 
 **Live:** https://sudarsun-24.github.io/Tracking_App/
