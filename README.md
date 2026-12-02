@@ -8,6 +8,12 @@
 
 Free, no account, no tracking, and it works offline once loaded. Your progress and your photo stay in your own browser.
 
+![Home: day score ring, level, streak and XP, the next tasks to tick off, and today's three brain games](docs/screenshots/desktop-home.webp)
+
+| Focus: games instead of scrolling | On a phone | Focus on a phone |
+|---|---|---|
+| ![Focus tab: "Reaching for your feed?" button, today's brain workout and the brain rank card](docs/screenshots/desktop-focus.webp) | ![Home on a phone with the bottom dock](docs/screenshots/phone-home.webp) | ![Focus tab on a phone](docs/screenshots/phone-focus.webp) |
+
 ## What it does
 
 - **A black, glowing design.** Six screens in a floating dock at the bottom: Home, Tasks, Focus, Goals, Journal and You. Dark glass cards over a slow aurora, glowing violet and cyan accents, gradient headings in Space Grotesk, and cards that rise in one after another when a screen opens. No cartoons.
